@@ -1,0 +1,4 @@
+# Journals contain biometrics: never commit them.
+data/
+users*.json
+*.pem

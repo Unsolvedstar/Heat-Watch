@@ -1,0 +1,10 @@
+{
+  "approvedBy": "EXAMPLE ONLY - replace with the occupational medical practitioner",
+  "approvedOn": "2027-01-01",
+  "thresholds": {
+    "coreCritical": 38.3,
+    "coreCaution": 37.8,
+    "psiCritical": 7.0,
+    "stepDownMin": 10
+  }
+}

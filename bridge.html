@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Heat Watch sensor bridge</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="signin">
+    <form id="bridge-form" class="card">
+      <span class="lamp-mark" aria-hidden="true"></span>
+      <h1>Sensor bridge</h1>
+      <p class="muted">Sends one worker's Bluetooth heart rate strap to Heat Watch. Keep this page open and this
+        computer awake and in range.</p>
+      <label for="worker">Worker ID</label>
+      <input id="worker" type="text" required pattern="[A-Za-z0-9_.\-]{1,40}" autocomplete="off">
+      <label for="device-token">Sensor token</label>
+      <input id="device-token" type="password" required autocomplete="off">
+      <button id="connect" type="submit" class="primary">Connect strap</button>
+      <button id="disconnect" type="button" disabled>Disconnect</button>
+      <p id="bridge-status" role="status">Not connected.</p>
+      <p id="bridge-reading" class="muted"></p>
+      <p class="disclaimer">Heart rate and beat intervals only. A strap has no skin temperature, and WBGT must come
+        from zone sensors. Not tested with every strap; not intrinsically safe equipment.</p>
+    </form>
+  </main>
+  <script src="src/ble.js"></script>
+  <script src="src/bridge.js"></script>
+</body>
+</html>

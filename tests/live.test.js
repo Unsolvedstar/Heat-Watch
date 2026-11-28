@@ -1,0 +1,167 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const M = require('../src/model.js');
+const { AlertLog, toCsv } = require('../src/alerts.js');
+const { Shift, createServer, hashToken } = require('../server.js');
+const { evaluate } = require('../scripts/validate.js');
+const D = require('../src/data.js');
+
+const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'heat-')), 'shift.jsonl');
+const HOT = { worker_id: 'A', hr_bpm: 158, rmssd_ms: 9, skin_temp_c: 36.6, wbgt_c: 31.5 };
+
+function fakeClock() {
+  let t = 1_000_000;
+  return { now: () => t, tick: minutes => { t += minutes * 60000; } };
+}
+function run(shift, clock, minutes, sample) {
+  for (let i = 0; i < minutes; i++) {
+    shift.addSample(sample);
+    clock.tick(1);
+    shift.advance();
+  }
+}
+const lastFrame = (shift, id) => shift.workers.get(id).frames.at(-1);
+
+test('South African environment bands', () => {
+  assert.strictEqual(M.saEnvironment(24, 30, 31), 'below');
+  assert.strictEqual(M.saEnvironment(26, 30, 31), 'monitor');
+  assert.strictEqual(M.saEnvironment(27.5, 30, 31), 'hot');
+  assert.strictEqual(M.saEnvironment(32.5, 36, 36), 'hot');
+  assert.strictEqual(M.saEnvironment(32.6, 36, 36), 'abnormal');
+  assert.strictEqual(M.saEnvironment(28, 37.1, 33), 'abnormal');
+  assert.strictEqual(M.saEnvironment(null, null, 40), null);
+  const p = new M.Profiler();
+  assert.strictEqual(p.push({ t: 0, hr: 70, wb: 33 }).level, 'high');
+  assert.strictEqual(new M.Profiler().push({ t: 0, wb: 33 }).level, 'high');
+});
+
+test('alerts are raised once per worsening and acknowledged once', () => {
+  const log = new AlertLog();
+  const frame = (t, level) => ({ t, level, reasons: ['x'] });
+  assert.ok(log.update('A', frame(0, 'high')));
+  assert.strictEqual(log.update('A', frame(1, 'high')), null);
+  assert.ok(log.update('A', frame(2, 'critical')));
+  assert.strictEqual(log.update('A', frame(3, 'high')), null);
+  log.update('A', frame(4, 'normal'));
+  assert.ok(log.update('A', frame(5, 'high')));
+  assert.strictEqual(log.ack(log.items[0].id, 'Sup', 6), true);
+  assert.strictEqual(log.ack(log.items[0].id, 'Other', 7), false);
+});
+
+test('alert export defuses spreadsheet formulas', () => {
+  const csv = toCsv([{ workerId: 'A', minute: 1, level: 'high', reasons: 'r', ackBy: '=1+1', ackMinute: 2 }]);
+  assert.match(csv, /"'=1\+1"/);
+});
+
+test('live shift averages a minute of samples and alerts', () => {
+  const clock = fakeClock();
+  const shift = new Shift({ now: clock.now });
+  shift.addSample({ ...HOT, hr_bpm: 100 });
+  shift.addSample({ ...HOT, hr_bpm: 120 });
+  clock.tick(1);
+  shift.advance();
+  assert.strictEqual(lastFrame(shift, 'A').hr, 110);
+  run(shift, clock, 180, HOT);
+  assert.strictEqual(lastFrame(shift, 'A').level, 'critical');
+  assert.ok(shift.alerts.items.some(a => a.level === 'critical'));
+});
+
+test('silence keeps a critical worker critical', () => {
+  const clock = fakeClock();
+  const shift = new Shift({ now: clock.now });
+  run(shift, clock, 180, HOT);
+  clock.tick(20);
+  shift.advance();
+  assert.strictEqual(lastFrame(shift, 'A').level, 'critical');
+});
+
+test('restart rebuilds the same state from the journal', () => {
+  const journal = tmp();
+  const clock = fakeClock();
+  const first = new Shift({ journal, now: clock.now });
+  run(first, clock, 150, HOT);
+  first.setSymptoms({ worker_id: 'A', on: true });
+  first.acknowledge({ id: first.alerts.items[0].id, by: 'Sup' });
+  fs.appendFileSync(journal, '{"type":"sam'); // crash part-way through a write
+  const second = new Shift({ journal, now: clock.now });
+  second.advance();
+  assert.deepStrictEqual(second.alerts.items, first.alerts.items);
+  assert.strictEqual(second.workers.get('A').model.symptoms, true);
+  assert.strictEqual(lastFrame(second, 'A').ct, lastFrame(first, 'A').ct);
+  assert.doesNotThrow(() => new Shift({ journal, now: clock.now }));
+});
+
+test('zone sensor readings reach workers in that zone', () => {
+  const clock = fakeClock();
+  const shift = new Shift({ now: clock.now });
+  shift.addWorker({ worker_id: 'A', zone: 'Z1' });
+  shift.addSample({ worker_id: 'A', hr_bpm: 80 });
+  shift.addEnv({ zone: 'Z1', wb_c: 33 });
+  clock.tick(1);
+  shift.advance();
+  assert.strictEqual(lastFrame(shift, 'A').saBand, 'abnormal');
+});
+
+test('stale and malformed input is refused', () => {
+  const shift = new Shift();
+  assert.throws(() => shift.addSample({ worker_id: 'A', hr_bpm: '80' }), /number/);
+  assert.throws(() => shift.addSample({ worker_id: '<img>' }), /worker_id/);
+  assert.throws(() => shift.addSample({ worker_id: 'A', time: '2000-01-01T00:00:00Z' }), /stale/);
+  assert.throws(() => shift.setSymptoms({ worker_id: 'nobody', on: true }), /unknown/);
+  assert.strictEqual(shift.workers.size, 0);
+});
+
+test('HTTP API needs the token and does not serve other files', async t => {
+  const server = createServer(new Shift(), 'secret');
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const auth = { Authorization: 'Bearer secret' };
+  assert.strictEqual((await fetch(`${base}/api/state`)).status, 401);
+  assert.strictEqual((await fetch(`${base}/api/state`, { headers: auth })).status, 200);
+  assert.strictEqual((await fetch(`${base}/server.js`)).status, 404);
+  assert.strictEqual((await fetch(`${base}/data/shift.jsonl`)).status, 404);
+  assert.strictEqual((await fetch(`${base}/`)).status, 200);
+  const post = body => fetch(`${base}/api/samples`, { method: 'POST', headers: auth, body });
+  assert.strictEqual((await post('{"worker_id":"A","hr_bpm":80}')).status, 200);
+  assert.strictEqual((await post('not json')).status, 400);
+  assert.strictEqual((await post('null')).status, 400);
+  assert.strictEqual((await post('x'.repeat(300000))).status, 400);
+});
+
+test('roles limit what each token can do, and names come from the account', async t => {
+  const shift = new Shift();
+  const users = ['supervisor', 'viewer', 'device'].map(role => ({ name: `The ${role}`, role, tokenHash: hashToken(role) }));
+  const server = createServer(shift, users);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+  const call = (who, route, body) => fetch(`${base}/${route}`, {
+    method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${who}` }, body: body && JSON.stringify(body),
+  });
+  assert.strictEqual((await call('device', 'samples', { worker_id: 'A', hr_bpm: 80 })).status, 200);
+  assert.strictEqual((await call('device', 'state')).status, 403);
+  assert.strictEqual((await call('device', 'ack', { id: 'x' })).status, 403);
+  assert.strictEqual((await call('viewer', 'state')).status, 200);
+  assert.strictEqual((await call('viewer', 'symptoms', { worker_id: 'A', on: true })).status, 403);
+  assert.strictEqual((await call('supervisor', 'samples', { worker_id: 'A' })).status, 403);
+  assert.strictEqual((await call('nobody', 'state')).status, 401);
+  assert.deepStrictEqual(await (await call('viewer', 'me')).json(), { name: 'The viewer', role: 'viewer', expires: null });
+  assert.strictEqual((await call('supervisor', 'symptoms', { worker_id: 'A', on: true })).status, 200);
+  const { id } = shift.alerts.items[0];
+  assert.strictEqual((await call('supervisor', 'ack', { id, by: 'Someone else' })).status, 200);
+  assert.strictEqual(shift.alerts.items[0].ackBy, 'The supervisor');
+});
+
+test('validation report measures error and missed events', () => {
+  const rows = ['worker_id,minute,hr_bpm,core_temp_c'];
+  for (let t = 0; t < 30; t++) rows.push(`A,${t},70,${t < 20 ? 37.0 : 38.8}`);
+  const r = evaluate(D.parseCsv(rows.join('\n')));
+  assert.strictEqual(r.minutes, 30);
+  assert.strictEqual(r.sensitivity, 0);
+  assert.strictEqual(r.events[0].leadMin, null);
+  assert.ok(r.bias < 0);
+});

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Worker Fatigue &amp; Heat-Stress Risk Profiler</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="signin" class="signin" hidden>
+    <form id="signin-form" class="card">
+      <span class="lamp-mark" aria-hidden="true"></span>
+      <h1>Heat Watch sign in</h1>
+      <p class="muted">Enter the access token given to you by your administrator.</p>
+      <label for="token-input">Access token</label>
+      <input id="token-input" type="password" autocomplete="current-password" required>
+      <p id="signin-error" class="field-error" role="alert"></p>
+      <button id="signin-submit" type="submit" class="primary">Sign in</button>
+    </form>
+  </div>
+
+  <div id="app" class="app">
+    <header class="rail">
+      <div class="brand">
+        <span class="lamp-mark" aria-hidden="true"></span>
+        <div><strong>Heat Watch</strong><small>Fatigue &amp; heat-stress profiler</small></div>
+      </div>
+      <nav aria-label="Main">
+        <button id="nav-overview" type="button" data-view="overview" aria-current="page">Control room</button>
+        <button id="nav-alerts" type="button" data-view="alerts">Alerts <span id="nav-count" class="count" hidden></span></button>
+        <button id="nav-data" type="button" data-view="data">Data &amp; limits</button>
+      </nav>
+      <div class="rail-foot">
+        <p id="user" class="user" hidden></p>
+        <button id="sound" type="button" aria-pressed="false" hidden>Alarm sound: off</button>
+        <button id="theme" type="button">Theme: system</button>
+        <button id="signout" type="button" hidden>Sign out</button>
+      </div>
+    </header>
+
+    <main>
+      <div class="topline">
+        <div>
+          <h1 id="view-title">Control room</h1>
+          <p id="source" class="muted"></p>
+        </div>
+        <span id="mode" class="chip"></span>
+      </div>
+      <p class="disclaimer" role="note">
+        <strong>Prototype, not a medical or safety device.</strong> Not clinically validated. Never use it to clear
+        anyone to keep working. Treat anyone with symptoms as an emergency whatever the screen says.
+      </p>
+      <p id="offline" class="banner" role="alert" hidden></p>
+      <p id="problems" class="banner" role="alert" hidden></p>
+      <div id="error" class="banner" role="alert" hidden>
+        <span id="error-text"></span>
+        <button id="error-close" type="button">Dismiss</button>
+      </div>
+      <div id="urgent" class="urgent" hidden>
+        <div role="status">
+          <strong id="urgent-action"></strong>
+          <span id="urgent-text" class="muted"></span>
+        </div>
+        <div class="group">
+          <button id="urgent-open" type="button" class="primary"></button>
+          <button id="urgent-go" type="button">Review alerts</button>
+        </div>
+      </div>
+
+      <div id="timeline" class="card timeline">
+        <div id="transport" class="group">
+          <button id="back" type="button" aria-label="Back one minute">&#8722;1</button>
+          <button id="play" type="button" class="primary">Play</button>
+          <button id="fwd" type="button" aria-label="Forward one minute">+1</button>
+          <label>Speed
+            <select id="speed">
+              <option value="1000">1 min/s</option>
+              <option value="250" selected>4 min/s</option>
+              <option value="60">16 min/s</option>
+            </select>
+          </label>
+        </div>
+        <label class="scrubber">Shift minute <output id="clock">0</output>
+          <input id="scrub" type="range" min="0" max="0" step="1">
+        </label>
+        <button id="golive" type="button" hidden>Return to live</button>
+      </div>
+
+      <section id="view-overview" class="view">
+        <div id="kpis" class="kpis" role="group" aria-label="Filter crew by status"></div>
+
+        <div class="duo">
+          <section class="card" aria-labelledby="runway-title">
+            <h2 id="runway-title">Heat runway <span class="muted">forecast minutes before <span data-core>38.5</span> &deg;C</span></h2>
+            <ul id="runway" class="runway"></ul>
+            <button id="runway-more" type="button" hidden></button>
+            <div class="axis muted" aria-hidden="true"><span>now</span><span>+15 min</span><span>+30 min</span></div>
+          </section>
+          <section class="card" aria-labelledby="section-title">
+            <h2 id="section-title">Section view <span class="muted">schematic by zone, not a map</span></h2>
+            <ul id="zones" class="zones"></ul>
+          </section>
+        </div>
+
+        <div class="workspace">
+          <aside class="card" aria-label="Crew">
+            <div class="filters">
+              <input id="search" type="search" placeholder="Search worker" aria-label="Search worker">
+              <select id="zone" aria-label="Zone"></select>
+              <button id="clear" type="button">Clear</button>
+            </div>
+            <ul id="crew" class="crew"></ul>
+            <p id="crew-empty" class="empty" hidden>No workers match these filters.</p>
+          </aside>
+
+          <div id="detail" class="detail">
+            <div id="head" class="card head">
+              <div id="head-body"></div>
+              <div id="actions"></div>
+              <button id="symptoms" type="button"></button>
+            </div>
+            <div id="tiles" class="tiles"></div>
+            <div class="group range" role="group" aria-label="Chart window">
+              <span class="muted">Charts show</span>
+              <button type="button" data-range="30" aria-pressed="false">30 min</button>
+              <button type="button" data-range="90" aria-pressed="true">90 min</button>
+              <button type="button" data-range="720" aria-pressed="false">Whole shift</button>
+            </div>
+            <div id="charts" class="charts"></div>
+            <div id="drivers" class="card"></div>
+            <details id="table" class="card"><summary>Data table (last 30 minutes)</summary><div class="scroll"></div></details>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-alerts" class="view" hidden>
+        <div class="card">
+          <div class="toolbar">
+            <div class="group" role="group" aria-label="Which alerts">
+              <button type="button" data-alerts="open" aria-pressed="true">Open</button>
+              <button type="button" data-alerts="done" aria-pressed="false">Acknowledged</button>
+              <button type="button" data-alerts="all" aria-pressed="false">All</button>
+            </div>
+            <label id="who-field">Your name <input id="who" type="text" maxlength="60" autocomplete="name"></label>
+            <button id="export" type="button">Export CSV</button>
+          </div>
+          <p id="who-error" class="field-error" role="alert"></p>
+          <ul id="alert-list" class="alert-list"></ul>
+          <p id="alert-empty" class="empty"></p>
+        </div>
+      </section>
+
+      <section id="view-data" class="view" hidden>
+        <div id="replay-data" class="card">
+          <h2>Replay data</h2>
+          <p>Load a shift from a CSV file. It stays in this browser and is not sent anywhere.</p>
+          <div id="drop" class="drop">
+            <button id="csv-button" type="button" class="primary">Choose CSV file</button>
+            <span class="muted">or drop a file here</span>
+            <input id="csv" type="file" accept=".csv,text/csv" hidden>
+          </div>
+          <div class="group">
+            <button id="demo" type="button">Reload simulated crew</button>
+            <button id="template" type="button">Download CSV template</button>
+          </div>
+        </div>
+        <div id="sensor-card" class="card" hidden>
+          <h2>Connect a sensor</h2>
+          <p>A standard Bluetooth heart rate strap can feed this server from a computer near the worker.</p>
+          <a id="bridge-link" href="bridge.html" target="_blank" rel="noopener">Open the sensor bridge</a>
+        </div>
+        <div class="card">
+          <h2>Limits in use</h2>
+          <p id="approval">Built-in thresholds. Not medically approved.</p>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Rule</th><th>Threshold</th><th>Source</th></tr></thead>
+              <tbody>
+                <tr><td>Hot environment (underground)</td><td>Wet bulb 27.5 to 32.5 &deg;C</td><td>SA DMR guideline 2016</td></tr>
+                <tr><td>Abnormally hot</td><td>Wet bulb above 32.5 or dry bulb above 37 &deg;C</td><td>SA DMR guideline 2016</td></tr>
+                <tr><td>WBGT 1 h limit at 300 W</td><td>28.2 acclimatised, 25.0 not</td><td>NIOSH 2016</td></tr>
+                <tr><td>Core temperature action level</td><td><span data-core>38.5</span> &deg;C (estimated)</td><td>Prototype choice</td></tr>
+                <tr><td>Physiological strain critical</td><td><span data-psi>7.5</span> of 10</td><td>Prototype choice</td></tr>
+                <tr><td>Heart rate</td><td>Above 180 minus age for 5 min</td><td>NIOSH 2016; 5 min is a prototype choice</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="confirm">
+    <h2>Withdraw symptom report?</h2>
+    <p id="confirm-text"></p>
+    <div class="group end">
+      <button id="confirm-no" type="button">Keep report</button>
+      <button id="confirm-yes" type="button" class="danger">Withdraw</button>
+    </div>
+  </dialog>
+  <p id="toast" class="toast" role="status" hidden></p>
+
+  <script src="src/model.js"></script>
+  <script src="src/data.js"></script>
+  <script src="src/alerts.js"></script>
+  <script src="src/views.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>

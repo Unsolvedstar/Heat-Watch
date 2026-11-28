@@ -1,0 +1,176 @@
+1
+00:00:00,611 --> 00:00:02,179
+Hi. This is Heat Watch.
+
+2
+00:00:02,657 --> 00:00:06,497
+Underground, heat can creep up on someone long before they say anything.
+
+3
+00:00:06,826 --> 00:00:14,762
+So Heat Watch puts their heart rate, heart rate variability and skin temperature next to the heat around them, and tries to warn you early.
+
+4
+00:00:15,473 --> 00:00:17,756
+One thing before we start, and it matters.
+
+5
+00:00:18,037 --> 00:00:24,127
+This is a prototype. It hasn't been clinically validated, and everyone you're about to see is simulated.
+
+6
+00:00:24,583 --> 00:00:27,427
+It should never be used to clear somebody to keep working.
+
+7
+00:00:28,139 --> 00:00:30,585
+Here's the control room, with a crew of six.
+
+8
+00:00:30,926 --> 00:00:33,313
+Let's press play and watch the shift go by.
+
+9
+00:00:33,691 --> 00:00:36,802
+Partway through, the ventilation in one stope fails.
+
+10
+00:00:37,204 --> 00:00:40,506
+You can see the statuses start to change as the heat builds.
+
+11
+00:00:41,210 --> 00:00:43,764
+Along the top, there's a count for each status.
+
+12
+00:00:44,181 --> 00:00:46,592
+Click one, and you're looking at just those people.
+
+13
+00:00:46,919 --> 00:00:48,896
+Click it again, and everyone's back.
+
+14
+00:00:49,607 --> 00:00:51,058
+This is the heat runway.
+
+15
+00:00:51,347 --> 00:00:57,555
+It shows who's forecast to reach thirty-eight and a half degrees, core temperature, and roughly how soon.
+
+16
+00:00:57,949 --> 00:01:03,333
+Next to it, the section view groups people by zone, so you can spot a hot area at a glance.
+
+17
+00:01:04,037 --> 00:01:05,932
+Now we're a bit further into the shift.
+
+18
+00:01:06,350 --> 00:01:11,684
+You don't have to go hunting for the problem. It's right at the top: who, where, and what to do.
+
+19
+00:01:12,073 --> 00:01:13,532
+Let's open that worker.
+
+20
+00:01:14,235 --> 00:01:16,055
+Worker one-oh-one is critical.
+
+21
+00:01:16,377 --> 00:01:19,673
+And it tells you why, in plain words, with the steps to take.
+
+22
+00:01:19,997 --> 00:01:22,131
+Your site procedure still comes first.
+
+23
+00:01:22,837 --> 00:01:24,419
+Further down are the trends.
+
+24
+00:01:24,882 --> 00:01:26,648
+The dashed line is the forecast.
+
+25
+00:01:26,987 --> 00:01:33,187
+Do keep in mind that core temperature here is estimated from heart rate. Nobody's actually measuring it.
+
+26
+00:01:33,894 --> 00:01:37,798
+And this shows what's pushing the score up, so it isn't just a mystery number.
+
+27
+00:01:38,500 --> 00:01:40,161
+What if a wearable goes quiet?
+
+28
+00:01:40,582 --> 00:01:43,490
+Later in the shift, worker one-oh-six drops out.
+
+29
+00:01:43,790 --> 00:01:48,861
+Heat Watch doesn't assume they're fine. It says no data, and asks you to contact them.
+
+30
+00:01:49,564 --> 00:01:51,469
+And people matter more than sensors.
+
+31
+00:01:51,941 --> 00:01:54,530
+Worker one-oh-three has looked fine all day.
+
+32
+00:01:54,942 --> 00:01:59,526
+But if they say they're dizzy, one click makes them critical, whatever the numbers say.
+
+33
+00:02:00,230 --> 00:02:01,876
+Every alert lands in a log.
+
+34
+00:02:02,227 --> 00:02:06,128
+Add your name, acknowledge it, and there's a record of who responded.
+
+35
+00:02:06,587 --> 00:02:09,125
+You can export the whole thing as a spreadsheet file.
+
+36
+00:02:09,826 --> 00:02:13,367
+Under data and limits, you can replay a shift from your own file.
+
+37
+00:02:13,777 --> 00:02:18,359
+You can also see exactly which thresholds are in use, and where each one came from.
+
+38
+00:02:18,779 --> 00:02:22,034
+Right now they're not medically approved, and the screen says so.
+
+39
+00:02:22,744 --> 00:02:29,379
+Run it on a server, and you also get live readings, sign-in with different roles, and a tamper-evident audit log.
+
+40
+00:02:29,756 --> 00:02:35,238
+There's a bridge for Bluetooth heart rate straps too, although it hasn't been tried with a real one yet.
+
+41
+00:02:35,946 --> 00:02:37,070
+So, what's next?
+
+42
+00:02:37,371 --> 00:02:42,272
+Real measurements, a medical sign-off, and equipment that's certified to go underground.
+
+43
+00:02:42,599 --> 00:02:46,930
+Until then, treat it as an idea worth testing, not a safety system.
+
+44
+00:02:47,276 --> 00:02:48,501
+Thanks for watching.
+

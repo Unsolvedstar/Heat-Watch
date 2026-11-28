@@ -1,0 +1,6 @@
+[
+  { "worker_id": "W-201", "name": "Example worker", "zone": "Stope 1", "age": 34,
+    "acclimatized": true, "rest_hr": 62, "base_rmssd": 42, "hours_slept": 7 },
+  { "worker_id": "W-202", "name": "Example new starter", "zone": "Stope 1", "age": 24,
+    "acclimatized": false, "rest_hr": 66, "base_rmssd": 50 }
+]
