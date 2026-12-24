@@ -2,3 +2,6 @@
 data/
 users*.json
 *.pem
+datasets/
+dist/
+node.exe

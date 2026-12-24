@@ -3,207 +3,708 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Worker Fatigue &amp; Heat-Stress Risk Profiler</title>
+  <title>Heat Watch</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="dashboard">
   <div id="signin" class="signin" hidden>
     <form id="signin-form" class="card">
       <span class="lamp-mark" aria-hidden="true"></span>
       <h1>Heat Watch sign in</h1>
-      <p class="muted">Enter the access token given to you by your administrator.</p>
-      <label for="token-input">Access token</label>
+      <p class="muted">Open the link you were given, or paste it here. On the computer that runs Heat Watch, open it with its own icon: then you
+        are signed in.</p>
+      <label for="token-input">Your link or code</label>
       <input id="token-input" type="password" autocomplete="current-password" required>
       <p id="signin-error" class="field-error" role="alert"></p>
       <button id="signin-submit" type="submit" class="primary">Sign in</button>
     </form>
   </div>
 
+  <!-- The demo only: every side of Heat Watch, one click apart. -->
+  <div id="demo-bar" class="demo-bar" hidden>
+    <span><strong>Demo</strong><span class="wide-only"> with a made-up crew.</span> Look at it as</span>
+    <div id="sides" class="sides" role="group" aria-label="Look at the demo as"></div>
+  </div>
+
   <div id="app" class="app">
-    <header class="rail">
-      <div class="brand">
-        <span class="lamp-mark" aria-hidden="true"></span>
-        <div><strong>Heat Watch</strong><small>Fatigue &amp; heat-stress profiler</small></div>
-      </div>
-      <nav aria-label="Main">
-        <button id="nav-overview" type="button" data-view="overview" aria-current="page">Control room</button>
-        <button id="nav-alerts" type="button" data-view="alerts">Alerts <span id="nav-count" class="count" hidden></span></button>
-        <button id="nav-data" type="button" data-view="data">Data &amp; limits</button>
-      </nav>
-      <div class="rail-foot">
-        <p id="user" class="user" hidden></p>
-        <button id="sound" type="button" aria-pressed="false" hidden>Alarm sound: off</button>
-        <button id="theme" type="button">Theme: system</button>
-        <button id="signout" type="button" hidden>Sign out</button>
-      </div>
-    </header>
+    <nav class="rail" aria-label="Main">
+      <span class="lamp-mark" aria-hidden="true"></span>
+      <button id="nav-overview" type="button" data-view="overview" data-icon="screen"><span class="long">Control room</span><span class="short">People</span></button>
+      <button id="nav-places" type="button" data-view="overview" data-pane="places" data-icon="place"><span>Places</span></button>
+      <button id="nav-glance" type="button" data-view="glance" data-icon="lamp"><span class="long">At a glance</span><span class="short">Now</span></button>
+      <button id="nav-alerts" type="button" data-view="alerts" data-icon="bell"><span>Alerts</span><b id="nav-count" class="count" hidden></b></button>
+      <button id="nav-records" type="button" data-view="records" data-icon="record"><span>Records</span></button>
+      <button id="nav-crew" type="button" data-view="crew" data-icon="helmet"><span>Crew</span></button>
+      <button id="nav-shifts" type="button" data-view="shifts" data-icon="shifts"><span>Shifts</span></button>
+      <button id="nav-trends" type="button" data-view="trends" data-icon="trend"><span>Trends</span></button>
+      <button id="nav-setup" type="button" data-view="setup" data-icon="setup"><span>Set up</span></button>
+      <button id="nav-data" type="button" data-view="data" data-icon="info"><span>About</span></button>
+      <button id="nav-more" type="button" data-icon="more" aria-haspopup="dialog"><span>More</span></button>
+    </nav>
 
-    <main>
-      <div class="topline">
-        <div>
+    <div class="page">
+      <header class="top">
+        <button id="up" type="button" class="round" data-icon="back" aria-label="Back to the list" hidden></button>
+        <div class="title">
           <h1 id="view-title">Control room</h1>
-          <p id="source" class="muted"></p>
+          <p class="muted"><span id="site-label"></span><span id="source"></span></p>
         </div>
-        <span id="mode" class="chip"></span>
-      </div>
-      <p class="disclaimer" role="note">
-        <strong>Prototype, not a medical or safety device.</strong> Not clinically validated. Never use it to clear
-        anyone to keep working. Treat anyone with symptoms as an emergency whatever the screen says.
-      </p>
-      <p id="offline" class="banner" role="alert" hidden></p>
-      <p id="problems" class="banner" role="alert" hidden></p>
-      <div id="error" class="banner" role="alert" hidden>
-        <span id="error-text"></span>
-        <button id="error-close" type="button">Dismiss</button>
-      </div>
-      <div id="urgent" class="urgent" hidden>
-        <div role="status">
-          <strong id="urgent-action"></strong>
-          <span id="urgent-text" class="muted"></span>
-        </div>
-        <div class="group">
-          <button id="urgent-open" type="button" class="primary"></button>
-          <button id="urgent-go" type="button">Review alerts</button>
-        </div>
-      </div>
+        <span id="mode" class="chip" hidden></span>
+        <output id="time" class="time" aria-label="The time"></output>
+        <button id="lookback" type="button" data-icon="history" aria-pressed="false" hidden><span>Look back</span></button>
+        <button id="sound" type="button" aria-pressed="false" hidden></button>
+        <button id="menu" type="button" class="round" data-icon="person" aria-label="You and this screen" aria-haspopup="dialog"></button>
+      </header>
 
-      <div id="timeline" class="card timeline">
-        <div id="transport" class="group">
-          <button id="back" type="button" aria-label="Back one minute">&#8722;1</button>
-          <button id="play" type="button" class="primary">Play</button>
-          <button id="fwd" type="button" aria-label="Forward one minute">+1</button>
-          <label>Speed
-            <select id="speed">
-              <option value="1000">1 min/s</option>
-              <option value="250" selected>4 min/s</option>
-              <option value="60">16 min/s</option>
-            </select>
+      <div class="alarms">
+        <p id="offline" class="strip alarm" role="alert" hidden></p>
+        <p id="area" class="strip alarm" role="alert" hidden></p>
+        <div id="urgent" class="strip urgent" hidden>
+          <span id="urgent-lamp" aria-hidden="true"></span>
+          <div role="status">
+            <strong id="urgent-action"></strong>
+            <span id="urgent-text"></span>
+          </div>
+          <div class="group">
+            <button id="urgent-open" type="button" class="primary"></button>
+            <button id="urgent-go" type="button">Review alerts</button>
+          </div>
+        </div>
+        <p id="problems" class="strip warn" role="alert" hidden></p>
+        <div id="error" class="strip warn" role="alert" hidden>
+          <span id="error-text"></span>
+          <button id="error-close" type="button">Dismiss</button>
+        </div>
+        <div id="notice" class="strip warn" role="status" hidden>
+          <span id="notice-text"></span>
+          <button id="notice-close" type="button">Understood</button>
+        </div>
+        <div id="timeline" class="strip timeline" hidden>
+          <div id="transport" class="group">
+            <button id="back" type="button" aria-label="Back one minute">&#8722;1</button>
+            <button id="play" type="button" class="primary">Play</button>
+            <button id="fwd" type="button" aria-label="Forward one minute">+1</button>
+            <label>Speed
+              <select id="speed">
+                <option value="1000">1 min/s</option>
+                <option value="250" selected>4 min/s</option>
+                <option value="60">16 min/s</option>
+              </select>
+            </label>
+          </div>
+          <label class="scrubber"><span id="clock-label">Shift minute</span> <output id="clock">0</output>
+            <input id="scrub" type="range" min="0" max="0" step="1">
           </label>
+          <button id="golive" type="button" class="primary" hidden>Return to live</button>
         </div>
-        <label class="scrubber">Shift minute <output id="clock">0</output>
-          <input id="scrub" type="range" min="0" max="0" step="1">
-        </label>
-        <button id="golive" type="button" hidden>Return to live</button>
       </div>
 
-      <section id="view-overview" class="view">
-        <div id="kpis" class="kpis" role="group" aria-label="Filter crew by status"></div>
+      <main id="main">
+        <section id="view-overview" class="view room" data-pane="people">
+          <div id="welcome" class="card welcome" hidden>
+            <h2>Nobody is set up yet</h2>
+            <p>Add your crew, pair a phone for each worker, and they appear here as soon as their strap is connected.</p>
+            <button id="welcome-go" type="button" class="primary">Set up the crew</button>
+          </div>
 
-        <div class="duo">
-          <section class="card" aria-labelledby="runway-title">
-            <h2 id="runway-title">Heat runway <span class="muted">forecast minutes before <span data-core>38.5</span> &deg;C</span></h2>
-            <ul id="runway" class="runway"></ul>
-            <button id="runway-more" type="button" hidden></button>
-            <div class="axis muted" aria-hidden="true"><span>now</span><span>+15 min</span><span>+30 min</span></div>
+          <section id="places" class="column" aria-labelledby="places-title">
+            <div class="column-head">
+              <div class="row"><h2 id="places-title">Places</h2>
+                <div class="segments panes" role="group" aria-label="Show">
+                  <button type="button" data-pane="people" aria-pressed="false">People</button>
+                  <button type="button" data-pane="places" aria-pressed="true">Places</button>
+                </div></div>
+            </div>
+            <ul id="zones" class="places"></ul>
           </section>
-          <section class="card" aria-labelledby="section-title">
-            <h2 id="section-title">Section view <span class="muted">schematic by zone, not a map</span></h2>
-            <ul id="zones" class="zones"></ul>
-          </section>
-        </div>
 
-        <div class="workspace">
-          <aside class="card" aria-label="Crew">
-            <div class="filters">
-              <input id="search" type="search" placeholder="Search worker" aria-label="Search worker">
-              <select id="zone" aria-label="Zone"></select>
-              <button id="clear" type="button">Clear</button>
+          <section id="people" class="column" aria-labelledby="people-title">
+            <div class="column-head">
+              <div class="row"><h2 id="people-title">People</h2>
+                <div class="segments panes" role="group" aria-label="Show">
+                  <button type="button" data-pane="people" aria-pressed="true">People</button>
+                  <button type="button" data-pane="places" aria-pressed="false">Places</button>
+                </div>
+                <small class="muted" title="Chance of overheating in the next 20 minutes. The mark on each bar is where High begins.">Risk, next 20 min</small></div>
+              <div id="kpis" class="kpis" role="group" aria-label="Show only people at this level"></div>
+              <div class="filters">
+                <input id="search" type="search" placeholder="Find a person" aria-label="Find a person">
+                <select id="zone" aria-label="Place"></select>
+              </div>
+              <p id="filtered" class="row" hidden><span id="filtered-text" class="muted"></span><button id="clear" type="button" class="link">Show everyone</button></p>
             </div>
             <ul id="crew" class="crew"></ul>
-            <p id="crew-empty" class="empty" hidden>No workers match these filters.</p>
-          </aside>
+            <p id="crew-empty" class="empty" hidden>Nobody matches.</p>
+          </section>
 
-          <div id="detail" class="detail">
-            <div id="head" class="card head">
+          <div id="detail" class="column detail">
+            <div id="head" class="card person">
+              <div id="head-top"></div>
+              <!-- Above the lists that grow and shrink, so the buttons do not move from under the mouse. -->
+              <div id="do" class="do">
+                <button id="respond" type="button" class="primary" data-icon="check"><span>Answer the alert</span></button>
+                <button id="check" type="button" data-icon="ask" hidden><span></span></button>
+                <button id="cooling" type="button" data-icon="cool" hidden><span></span></button>
+                <button id="mates" type="button" data-icon="people" hidden><span></span></button>
+                <button id="symptoms" type="button" data-icon="unwell"><span></span></button>
+                <button id="signoff" type="button" data-icon="signoff" hidden><span>Sign off</span></button>
+                <button id="see-phone" type="button" data-icon="phone" hidden><span>See their phone</span></button>
+              </div>
+              <div id="actions" class="now-do"></div>
               <div id="head-body"></div>
-              <div id="actions"></div>
-              <button id="symptoms" type="button"></button>
             </div>
             <div id="tiles" class="tiles"></div>
-            <div class="group range" role="group" aria-label="Chart window">
-              <span class="muted">Charts show</span>
-              <button type="button" data-range="30" aria-pressed="false">30 min</button>
-              <button type="button" data-range="90" aria-pressed="true">90 min</button>
-              <button type="button" data-range="720" aria-pressed="false">Whole shift</button>
+            <div class="row range">
+              <h2>How it went</h2>
+              <div class="segments" role="group" aria-label="Charts show">
+                <button type="button" data-range="30" aria-pressed="false">30 min</button>
+                <button type="button" data-range="90" aria-pressed="true">90 min</button>
+                <button type="button" data-range="720" aria-pressed="false">Whole shift</button>
+              </div>
             </div>
             <div id="charts" class="charts"></div>
             <div id="drivers" class="card"></div>
             <details id="table" class="card"><summary>Data table (last 30 minutes)</summary><div class="scroll"></div></details>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section id="view-alerts" class="view" hidden>
-        <div class="card">
+        <section id="view-glance" class="view glance" hidden>
+          <div id="glance-lamp" class="glance-lamp" role="status">
+            <span id="glance-icon" aria-hidden="true"></span>
+            <div>
+              <h2 id="glance-title"></h2>
+              <p id="glance-text"></p>
+            </div>
+          </div>
+          <ul id="glance-people" class="glance-people"></ul>
+          <ul id="glance-places" class="glance-places" aria-label="Places"></ul>
+          <p id="glance-counts" class="glance-counts"></p>
+        </section>
+
+        <section id="view-alerts" class="view" hidden>
           <div class="toolbar">
-            <div class="group" role="group" aria-label="Which alerts">
+            <div class="segments" role="group" aria-label="Which alerts">
               <button type="button" data-alerts="open" aria-pressed="true">Open</button>
-              <button type="button" data-alerts="done" aria-pressed="false">Acknowledged</button>
+              <button type="button" data-alerts="done" aria-pressed="false">Answered</button>
               <button type="button" data-alerts="all" aria-pressed="false">All</button>
             </div>
-            <label id="who-field">Your name <input id="who" type="text" maxlength="60" autocomplete="name"></label>
-            <button id="export" type="button">Export CSV</button>
+            <button id="export" type="button" data-icon="download">Download the list</button>
           </div>
-          <p id="who-error" class="field-error" role="alert"></p>
           <ul id="alert-list" class="alert-list"></ul>
           <p id="alert-empty" class="empty"></p>
-        </div>
-      </section>
+        </section>
 
-      <section id="view-data" class="view" hidden>
-        <div id="replay-data" class="card">
-          <h2>Replay data</h2>
-          <p>Load a shift from a CSV file. It stays in this browser and is not sent anywhere.</p>
-          <div id="drop" class="drop">
-            <button id="csv-button" type="button" class="primary">Choose CSV file</button>
-            <span class="muted">or drop a file here</span>
-            <input id="csv" type="file" accept=".csv,text/csv" hidden>
+        <section id="view-crew" class="view" hidden>
+          <div class="card">
+            <h2 id="steps-title">Getting ready</h2>
+            <ol id="steps" class="steps"></ol>
           </div>
-          <div class="group">
-            <button id="demo" type="button">Reload simulated crew</button>
-            <button id="template" type="button">Download CSV template</button>
+          <div class="card">
+            <div class="toolbar">
+              <h2>Crew</h2>
+              <div class="group">
+                <button id="worker-add" type="button" class="primary" data-icon="plus">Add a worker</button>
+                <button id="worker-paste" type="button" data-icon="cards">Paste a list</button>
+                <button id="worker-codes" type="button" data-icon="print">Print codes for phones</button>
+              </div>
+            </div>
+            <div class="scroll"><table id="crew-table" class="stack"></table></div>
+            <p id="crew-none" class="empty">Nobody yet. Add the people you want to watch.</p>
           </div>
-        </div>
-        <div id="sensor-card" class="card" hidden>
-          <h2>Connect a sensor</h2>
-          <p>A standard Bluetooth heart rate strap can feed this server from a computer near the worker.</p>
-          <a id="bridge-link" href="bridge.html" target="_blank" rel="noopener">Open the sensor bridge</a>
-        </div>
-        <div class="card">
-          <h2>Limits in use</h2>
-          <p id="approval">Built-in thresholds. Not medically approved.</p>
-          <div class="scroll">
-            <table>
-              <thead><tr><th>Rule</th><th>Threshold</th><th>Source</th></tr></thead>
-              <tbody>
-                <tr><td>Hot environment (underground)</td><td>Wet bulb 27.5 to 32.5 &deg;C</td><td>SA DMR guideline 2016</td></tr>
-                <tr><td>Abnormally hot</td><td>Wet bulb above 32.5 or dry bulb above 37 &deg;C</td><td>SA DMR guideline 2016</td></tr>
-                <tr><td>WBGT 1 h limit at 300 W</td><td>28.2 acclimatised, 25.0 not</td><td>NIOSH 2016</td></tr>
-                <tr><td>Core temperature action level</td><td><span data-core>38.5</span> &deg;C (estimated)</td><td>Prototype choice</td></tr>
-                <tr><td>Physiological strain critical</td><td><span data-psi>7.5</span> of 10</td><td>Prototype choice</td></tr>
-                <tr><td>Heart rate</td><td>Above 180 minus age for 5 min</td><td>NIOSH 2016; 5 min is a prototype choice</td></tr>
-              </tbody>
-            </table>
+        </section>
+
+        <section id="view-setup" class="view" hidden>
+          <div class="card" id="first-card">
+            <h2 id="first-title">First steps</h2>
+            <ol id="first" class="steps"></ol>
           </div>
-        </div>
-      </section>
-    </main>
+          <div class="blocks">
+            <form id="site-form" class="card form">
+                <h2 data-icon="place">This site</h2>
+                <label for="site-name">Site name</label>
+                <input id="site-name" type="text" maxlength="60" placeholder="Shaft 3, Section B">
+                <label for="site-emergency">Who to call when someone is Critical</label>
+                <input id="site-emergency" type="text" maxlength="80" placeholder="Mine rescue, extension 555">
+                <label for="site-privacy">Who answers questions about personal information</label>
+                <input id="site-privacy" type="text" maxlength="80" placeholder="Information officer, extension 201">
+                <label for="site-zones">Places people work in, one per line</label>
+                <textarea id="site-zones" rows="4"></textarea>
+                <label for="site-keep">Delete closed shifts after</label>
+                <select id="site-keep">
+                  <option value="">Never</option>
+                  <option value="30">30 days</option>
+                  <option value="90">90 days</option>
+                  <option value="365">1 year</option>
+                </select>
+                <label for="site-hours">A normal shift in the heat, in hours</label>
+                <input id="site-hours" type="number" min="1" max="12" step="0.5" required>
+                <label for="site-water">Phones remind people in the heat to drink</label>
+                <select id="site-water">
+                  <option value="20">Every 20 minutes</option>
+                  <option value="30">Every 30 minutes</option>
+                  <option value="0">Never</option>
+                </select>
+                <label for="site-still">A phone asks "Are you all right?" when its owner has not moved</label>
+                <select id="site-still">
+                  <option value="2">for 2 minutes</option>
+                  <option value="5">for 5 minutes</option>
+                  <option value="10">for 10 minutes</option>
+                  <option value="0">Never</option>
+                </select>
+                <label class="tick"><input id="site-mates" type="checkbox"> Workmates help each other: when someone is Critical, the
+                  phones of people in the same place show who it is and where</label>
+                <p id="site-error" class="field-error" role="alert"></p>
+                <button id="site-save" type="submit" class="primary">Save</button>
+              </form>
+            <div id="people-card" class="card form">
+              <h2 data-icon="key">Who may open Heat Watch</h2>
+              <p>Everyone sees what their work needs and no more.</p>
+              <ul id="people-list" class="lines"></ul>
+              <form id="invite-form">
+                <h3>Invite someone</h3>
+                <label for="invite-name">Name</label>
+                <input id="invite-name" type="text" maxlength="60" required>
+                <fieldset id="invite-roles" class="roles"><legend>What they do</legend></fieldset>
+                <button id="invite-send" type="submit" class="primary">Make their link</button>
+              </form>
+              <p id="invite-error" class="field-error" role="alert"></p>
+            </div>
+            <div id="phones-card" class="card form">
+              <h2 data-icon="phone">Phones and other screens</h2>
+              <p id="phones-text"></p>
+              <p id="phones-public" class="caution-note" hidden>Windows calls this network <strong>public</strong>, and then keeps phones out. In
+                Windows, open Settings, Network &amp; internet, the properties of the network, and choose <strong>Private network</strong>.</p>
+              <div class="group">
+                <button id="phones-switch" type="button"></button>
+                <button id="phones-prepare" type="button" class="primary" data-icon="phone">Prepare a phone</button>
+              </div>
+              <form id="host-form">
+                <label for="site-host">What this computer is called on the network, if it has a name there</label>
+                <input id="site-host" type="text" maxlength="253" autocomplete="off" spellcheck="false" placeholder="heatwatch.mine.example">
+                <p class="muted">Ask whoever runs the network. With a name, phones still find this computer when its address changes. Fill it in
+                  before you prepare the phones: a new name needs a new certificate on each of them.</p>
+                <button id="host-save" type="submit">Save the name</button>
+              </form>
+              <p id="phones-error" class="field-error" role="alert"></p>
+            </div>
+            <div id="paper-card" class="card form">
+              <h2 data-icon="print">Paper to hand out</h2>
+              <p>One page for each kind of person: what they see and what to do. And a card with a code for each worker's phone.</p>
+              <button id="paper-open" type="button">Choose and print</button>
+            </div>
+            <div id="computer-card" class="card form">
+              <h2 data-icon="disk">This computer</h2>
+              <dl id="computer" class="facts"></dl>
+              <form id="mirror-form">
+                <label for="site-mirror">Folder on another disk for a second copy of everything</label>
+                <input id="site-mirror" type="text" maxlength="240" autocomplete="off" spellcheck="false" placeholder="D:\Heat Watch copy">
+                <button id="mirror-save" type="submit">Save the folder</button>
+              </form>
+              <p id="computer-error" class="field-error" role="alert"></p>
+            </div>
+            <div id="push-card" class="card form">
+              <h2 data-icon="bell">Alerts on a locked phone</h2>
+              <p id="push-text"></p>
+              <label id="push-label" for="push-address">Address the alerts go to</label>
+              <input id="push-address" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="https://ntfy.sh/…">
+              <p id="push-error" class="field-error" role="alert"></p>
+              <div class="group">
+                <button id="push-make" type="button">Make an address</button>
+                <button id="push-on" type="button" class="primary">Switch on</button>
+                <button id="push-code" type="button" class="primary">Add a phone</button>
+                <button id="push-test" type="button">Send a test</button>
+                <button id="push-off" type="button">Switch off</button>
+              </div>
+            </div>
+            <div id="languages-card" class="card form">
+              <h2 data-icon="globe">Languages on the phones</h2>
+              <p>The phones speak English. Add a language your crew reads better, and each person can choose it on their own phone.</p>
+              <ul id="languages" class="lines"></ul>
+              <form id="language-form" class="group">
+                <input id="language-name" type="text" maxlength="40" placeholder="Tshivenda" aria-label="Language" required>
+                <button id="language-add" type="submit">Add a language</button>
+              </form>
+              <p id="language-error" class="field-error" role="alert"></p>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-paper" class="view" hidden>
+          <div class="card noprint">
+            <div class="toolbar">
+              <div id="paper-kinds" class="segments" role="group" aria-label="Which paper"></div>
+              <div class="group">
+                <label id="paper-language-field">Language <select id="paper-language"></select></label>
+                <button id="paper-print" type="button" class="primary" data-icon="print">Print</button>
+              </div>
+            </div>
+            <p id="paper-text"></p>
+            <div id="codes" class="group">
+              <select id="codes-who" aria-label="For whom"></select>
+              <button id="codes-make" type="button" class="primary">Make the codes</button>
+            </div>
+            <p id="paper-error" class="field-error" role="alert"></p>
+          </div>
+          <div id="paper" class="paper"></div>
+        </section>
+
+        <section id="view-shifts" class="view" hidden>
+          <div id="shift-now" class="card">
+            <div class="toolbar">
+              <h2>This shift</h2>
+              <div class="group">
+                <button id="shift-report" type="button" data-icon="shifts">Report so far</button>
+                <button id="shift-close" type="button" class="primary" data-icon="check">Close the shift</button>
+              </div>
+            </div>
+            <p id="shift-text"></p>
+            <ul id="on-duty" class="lines"></ul>
+          </div>
+          <div id="shift-past" class="card">
+            <h2>Closed shifts</h2>
+            <p id="results"></p>
+            <ul id="shift-list" class="lines"></ul>
+            <p id="shift-none" class="empty">None yet.</p>
+          </div>
+          <article id="report" class="card report" hidden></article>
+        </section>
+
+        <section id="view-trends" class="view trends" hidden>
+          <div class="toolbar">
+            <div id="trend-days" class="segments" role="group" aria-label="Period">
+              <button type="button" data-days="7" aria-pressed="false">7 days</button>
+              <button type="button" data-days="30" aria-pressed="true">30 days</button>
+              <button type="button" data-days="90" aria-pressed="false">90 days</button>
+              <button type="button" data-days="365" aria-pressed="false">1 year</button>
+            </div>
+            <div class="group noprint">
+              <button id="trend-print" type="button" data-icon="print">Print</button>
+              <button id="trend-csv" type="button" data-icon="download">Download the numbers</button>
+            </div>
+          </div>
+          <div id="trend-now" class="card"></div>
+          <div id="trend-tiles" class="tiles"></div>
+          <div class="card">
+            <h2>What stands out</h2>
+            <ol id="trend-findings" class="findings"></ol>
+            <p id="trend-nothing" class="empty" hidden></p>
+          </div>
+          <div id="trend-charts" class="charts"></div>
+          <div class="card">
+            <h2>Places</h2>
+            <div class="scroll"><table id="trend-places" class="stack"></table></div>
+          </div>
+          <details class="card"><summary>The numbers of every shift</summary><div class="scroll"><table id="trend-shifts" class="stack"></table></div></details>
+          <p id="trend-note" class="muted"></p>
+        </section>
+
+        <section id="view-records" class="view records" data-pane="list" hidden>
+          <div id="record-people" class="card">
+            <h2>People</h2>
+            <input id="record-search" type="search" placeholder="Name or number" aria-label="Find a person">
+            <ul id="record-list" class="crew"></ul>
+            <p id="record-none" class="empty" hidden>Nobody matches.</p>
+          </div>
+          <article id="record" class="record"></article>
+        </section>
+
+        <section id="view-framed" class="view framed" hidden>
+          <div class="framed-about">
+            <h2 id="framed-title"></h2>
+            <p id="framed-text"></p>
+            <label id="framed-field">Whose phone <select id="framed-who"></select></label>
+            <div id="framed-days" class="segments" role="group" aria-label="What to show">
+              <button type="button" data-day="work" aria-pressed="true">At work</button>
+              <button type="button" data-day="first" aria-pressed="false">The first day</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-data" class="view" hidden>
+          <div id="guides" class="card" hidden>
+              <h2>Guides</h2>
+              <dl class="facts">
+                <div><dt>Every shift, the levels, and when something goes wrong</dt><dd><a href="guide/use.html" target="_blank">Using Heat Watch</a></dd></div>
+                <div><dt>For whoever looks after the computer</dt><dd><a href="guide/install.html" target="_blank">Installing</a></dd></div>
+                <div><dt>What to buy, and what may go underground</dt><dd><a href="guide/wearables.html" target="_blank">Straps and phones</a></dd></div>
+                <div><dt>A draft to fill in and hand out</dt><dd><a href="guide/notice.html" target="_blank">Notice to workers</a></dd></div>
+                <div><dt>How the warnings were tested</dt><dd><a href="guide/results.html" target="_blank">How good the warnings are</a></dd></div>
+                <div><dt>Files, security, how it works</dt><dd><a href="guide/technical.html" target="_blank">Technical guide</a></dd></div>
+              </dl>
+            </div>
+          <div id="replay-data" class="card">
+              <h2>Replay data</h2>
+              <p>Load a shift from a CSV file. It stays in this browser and is not sent anywhere.</p>
+              <div id="drop" class="drop">
+                <button id="csv-button" type="button" class="primary">Choose CSV file</button>
+                <span class="muted">or drop a file here</span>
+                <input id="csv" type="file" accept=".csv,text/csv" hidden>
+              </div>
+              <div class="group">
+                <button id="demo" type="button">Reload simulated crew</button>
+                <button id="template" type="button">Download CSV template</button>
+              </div>
+            </div>
+          <div class="card">
+              <h2>Tested against measured core temperature</h2>
+              <p>Laboratory data: 49 volunteers and 173 trials with a rectal probe. Everyone was scored by a version of the
+                model that had never seen them. They were not miners, and this does not show it is safe to rely on.</p>
+              <div class="scroll">
+                <table>
+                  <thead><tr><th>Question</th><th>Result</th></tr></thead>
+                  <tbody>
+                    <tr><td>Did it warn before someone reached 38.5 &deg;C or had to stop?</td><td>98 of 103 times, typically 20 min ahead</td></tr>
+                    <tr><td>How often was it wrong?</td><td>15% of safe minutes in one study, 7% in the other</td></tr>
+                    <tr><td>When it said 40 to 50%, how often did it happen?</td><td>40% of the time</td></tr>
+                    <tr><td>Typical error of the core temperature estimate</td><td>0.3 &deg;C, and 0.3 &deg;C too low in people above 38.5 &deg;C</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="muted">Data: PROSPIE (Loughborough University) and Notley et al. 2020. Built-in thresholds. More in the guide
+                &ldquo;How good the warnings are&rdquo;.</p>
+            </div>
+          <div class="card">
+              <h2>Limits in use</h2>
+              <p id="approval">Built-in thresholds. Not medically approved.</p>
+              <div class="scroll">
+                <table>
+                  <thead><tr><th>Rule</th><th>Threshold</th><th>Source</th></tr></thead>
+                  <tbody>
+                    <tr><td>Risk of overheating within 20 min</td><td>Caution <span data-limit="riskCaution">15</span>%, High
+                      <span data-limit="riskHigh">30</span>%, Critical <span data-limit="riskCritical">75</span>%</td><td>Fitted to PROSPIE; levels are a prototype choice</td></tr>
+                    <tr><td>Core temperature action level</td><td><span data-limit="coreCritical">38.5</span> &deg;C (estimated)</td><td>Prototype choice</td></tr>
+                    <tr><td>Physiological strain critical</td><td><span data-limit="psiCritical">7.5</span> of 10</td><td>Prototype choice</td></tr>
+                    <tr><td>Heart rate</td><td>Above 180 minus age for 5 min</td><td>NIOSH 2016; 5 min is a prototype choice</td></tr>
+                    <tr><td>Hot environment (underground)</td><td>Wet bulb 27.5 to 32.5 &deg;C</td><td>SA DMR guideline 2016</td></tr>
+                    <tr><td>Abnormally hot</td><td>Wet bulb above 32.5 or dry bulb above 37 &deg;C</td><td>SA DMR guideline 2016</td></tr>
+                    <tr><td>WBGT 1 h limit at 300 W</td><td>28.2 acclimatised, 25.0 not</td><td>NIOSH 2016</td></tr>
+                    <tr><td>Weight of protective gear</td><td>Each kg makes the work 2.7% heavier in the WBGT limit and the times to work and rest;
+                      more for people under 70 kg</td><td>Dorman &amp; Havenith 2009; the part for lighter people is a prototype choice</td></tr>
+                    <tr><td>Clothing</td><td>Counts as hotter: thin disposable 0.5, coated 1, two layers 3, suit that sweat cannot get through 11 &deg;C WBGT.
+                      Fully closed suit: no limit covers it, always at least Caution</td><td>ACGIH TLV, table 1</td></tr>
+                    <tr><td>Who may be given the work</td><td>Body mass under 45 kg, or BMI under 15 or over 35: not for work in heat. 45 to 55 kg: not for
+                      strenuous work, over 160 W for each m&sup2; of skin. BMI 30 to 35, or under 20: only with no medical problem. It changes no
+                      level</td><td>SA DMR guideline 2016, annexure 5</td></tr>
+                    <tr><td>Age</td><td>From 50, at strenuous work: a special medical assessment. It changes no level</td><td>SA DMR guideline 2016. Age alone is not a
+                      reason to keep someone out of the heat</td></tr>
+                    <tr><td>Time in the heat for new people</td><td>20, 40, 60, 80% of a normal shift on days 1 to 4. After a week or
+                      more away: 50, 60, 80%</td><td>NIOSH</td></tr>
+                    <tr><td>Work and rest in each hour, for each place</td><td>So that the average over the hour stays under the limit. Below 15 min of work: not
+                      without special precautions</td><td>NIOSH 2016 limits, averaged over the hour</td></tr>
+                    <tr><td>Back from a cooling break</td><td>Heart rate at most 90, or 10 above resting; core below 38.0 &deg;C; no symptoms</td><td>NIOSH 2016
+                      (90) and WHO (38); the allowance for a high resting heart rate is a prototype choice</td></tr>
+                    <tr><td>Tiredness</td><td>Points for under 5 h of sleep in 24 h, under 12 h in 48 h, and being awake for longer than that sleep. From 5: a
+                      supervisor watches. From 9: do not start</td><td>Transport Canada TP 14575E, 2007</td></tr>
+                    <tr><td>"Are you all right?"</td><td><span id="still-limit">Phones ask after 5 min without moving.</span> No answer within 1 min is Critical,
+                      and so is no answer to the control room within 2 min</td><td>Prototype choice, tested on recordings</td></tr>
+                    <tr><td>Whole-area warning</td><td>3 people in one place High or Critical at once, or 2 of at most 4</td><td>Prototype choice</td></tr>
+                    <tr><td>Reminder to drink</td><td>Every 30 min in the heat, unless changed</td><td>SA DMR guideline 2016</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+        </section>
+      </main>
+
+      <footer class="fine" role="note">
+        <strong>Prototype, not a medical or safety device.</strong> Not clinically validated. Never use it to clear anyone to keep
+        working. Treat anyone with symptoms as an emergency whatever the screen says.
+      </footer>
+    </div>
   </div>
 
+  <dialog id="more" class="sheet">
+    <div class="row"><h2 id="user">This computer</h2><button id="more-close" type="button" class="round" data-icon="close" aria-label="Close"></button></div>
+    <div id="more-views" class="more-views"></div>
+    <h3>Colours of this screen</h3>
+    <div id="themes" class="segments" role="group" aria-label="Colours of this screen">
+      <button type="button" data-theme-name="system" aria-pressed="true">Like the device</button>
+      <button type="button" data-theme-name="light" aria-pressed="false">Light</button>
+      <button type="button" data-theme-name="dark" aria-pressed="false">Dark</button>
+    </div>
+    <button id="signout" type="button" data-icon="signoff" hidden>Sign out</button>
+  </dialog>
+
+  <dialog id="see" class="see">
+    <div class="row"><h2 id="see-title"></h2><button id="see-close" type="button" class="round" data-icon="close" aria-label="Close"></button></div>
+    <p class="muted">You only see it: nothing you press here is sent.</p>
+  </dialog>
+
   <dialog id="confirm">
-    <h2>Withdraw symptom report?</h2>
+    <h2 id="confirm-title"></h2>
     <p id="confirm-text"></p>
     <div class="group end">
-      <button id="confirm-no" type="button">Keep report</button>
-      <button id="confirm-yes" type="button" class="danger">Withdraw</button>
+      <button id="confirm-no" type="button"></button>
+      <button id="confirm-yes" type="button" class="danger"></button>
     </div>
   </dialog>
+
+  <dialog id="answer">
+    <h2 id="answer-title"></h2>
+    <label id="who-field">Your name <input id="who" type="text" maxlength="60" autocomplete="name"></label>
+    <label>Note, if useful <input id="answer-note" type="text" maxlength="200" autocomplete="off"></label>
+    <div id="right-field">
+      <p id="right-label">Were they really too hot? The answers show how far Heat Watch can be trusted here.</p>
+      <div id="right" class="group" role="group" aria-labelledby="right-label"></div>
+    </div>
+    <p id="who-error" class="field-error" role="alert"></p>
+    <p id="answer-label">What was done? This saves the answer.</p>
+    <div id="answer-list" class="choices" role="group" aria-labelledby="answer-label"></div>
+    <div class="group end"><button id="answer-cancel" type="button">Not yet</button></div>
+  </dialog>
+
+  <dialog id="reading">
+    <form id="reading-form" class="form">
+      <h2 id="reading-title"></h2>
+      <p class="muted">From a whirling hygrometer or fixed thermometers. It counts for two hours, then measure again.</p>
+      <label for="reading-wb">Wet bulb &deg;C</label>
+      <input id="reading-wb" type="number" step="0.1" min="0" max="50" inputmode="decimal">
+      <label for="reading-db">Dry bulb &deg;C</label>
+      <input id="reading-db" type="number" step="0.1" min="0" max="70" inputmode="decimal">
+      <label for="reading-tg">Globe &deg;C, if measured</label>
+      <input id="reading-tg" type="number" step="0.1" min="0" max="70" inputmode="decimal">
+      <label for="reading-work">The hardest work done there</label>
+      <select id="reading-work">
+        <option value="">Choose…</option>
+        <option value="light">Light: sitting or standing at controls</option>
+        <option value="moderate">Moderate: walking, steady work with the hands</option>
+        <option value="heavy">Heavy: shovelling, carrying, most hard-rock mining</option>
+        <option value="very">Very heavy: shovelling or climbing at full speed</option>
+      </select>
+      <p id="reading-error" class="field-error" role="alert"></p>
+      <div class="group end">
+        <button id="reading-cancel" type="button">Cancel</button>
+        <button id="reading-save" type="submit" class="primary">Save reading</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="worker">
+    <form id="worker-form" class="form">
+      <h2 id="worker-title"></h2>
+      <label for="worker-id">Worker number</label>
+      <input id="worker-id" type="text" pattern="[A-Za-z0-9_.\-]{1,40}" title="Letters, digits, dot, dash or underscore" autocomplete="off" required>
+      <label for="worker-name">Name</label>
+      <input id="worker-name" type="text" maxlength="60" autocomplete="off">
+      <label for="worker-zone">Place</label>
+      <input id="worker-zone" type="text" maxlength="60" list="zone-names" autocomplete="off">
+      <datalist id="zone-names"></datalist>
+      <label for="worker-age">Age</label>
+      <input id="worker-age" type="number" min="15" max="80" required>
+      <label for="worker-kit">Weight of protective gear, in kg</label>
+      <input id="worker-kit" type="number" min="0" max="40" step="0.1" aria-describedby="worker-kit-hint">
+      <p id="worker-kit-hint" class="muted">Weigh all they wear or carry on the body on top of ordinary work clothes: helmet, lamp, belt,
+        self-rescuer, harness. Heavier gear means shorter work in the heat.</p>
+      <label for="worker-clothing">What they wear for this work</label>
+      <select id="worker-clothing" aria-describedby="worker-clothing-hint">
+        <option value="">Not known: counts as ordinary</option>
+        <option value="ordinary">Ordinary work clothes or cloth overalls</option>
+        <option value="thin">Thin disposable overalls (SMS)</option>
+        <option value="coated">Coated disposable overalls (such as Tyvek)</option>
+        <option value="double">Two layers of cloth</option>
+        <option value="sealed">Sealed suit (rubber, PVC, chemical)</option>
+        <option value="closed">Fully closed suit with its own air</option>
+      </select>
+      <p id="worker-clothing-hint" class="muted">Change it when they change for another job, also during the shift. A suit that keeps sweat in is far
+        more dangerous than its weight suggests.</p>
+      <label for="worker-body">Body weight in kg, if they want to say</label>
+      <input id="worker-body" type="number" min="35" max="200" step="0.1" aria-describedby="worker-body-hint">
+      <p id="worker-body-hint" class="muted">The same gear is harder on a lighter person. With their height it also gives the BMI, which the
+        South African guideline uses to say who may be given strenuous work in heat.</p>
+      <label for="worker-height">Height in m, if they want to say</label>
+      <input id="worker-height" type="number" min="0.9" max="2.3" step="0.01" placeholder="1.65">
+      <label for="worker-sex">Sex, if they want to say</label>
+      <select id="worker-sex" aria-describedby="worker-sex-hint">
+        <option value="">Not said</option>
+        <option value="female">Female</option>
+        <option value="male">Male</option>
+      </select>
+      <p id="worker-sex-hint" class="muted">Only used to assume a body weight when none is given, and to compare in a study how well the warnings work.</p>
+      <label for="worker-used">Used to working in heat?</label>
+      <select id="worker-used">
+        <option value="">Not known: treat as new</option>
+        <option value="no">No, new to it</option>
+        <option value="back">Was used to it, but away for a week or more</option>
+        <option value="yes">Yes, acclimatised</option>
+      </select>
+      <label for="worker-rest">Resting heart rate, if known</label>
+      <input id="worker-rest" type="number" min="35" max="90">
+      <label class="tick"><input id="worker-unsure" type="checkbox"> Heart rate may mislead (some medicines and heart
+        conditions). Do not record the reason here.</label>
+      <label class="tick"><input id="worker-restricted" type="checkbox"> A doctor has limited their work in heat. Do not record the
+        reason here, whether it is pregnancy, a heat illness before, failing heat tolerance screening or anything else.</label>
+      <p id="worker-error" class="field-error" role="alert"></p>
+      <div class="group end">
+        <button id="worker-cancel" type="button">Cancel</button>
+        <button id="worker-save" type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="paste">
+    <form id="paste-form" class="form">
+      <h2>Paste a crew list</h2>
+      <p class="muted">One person per line: number, name, place, age, used to heat (yes or no). If known, then also sex, body weight in kg,
+        height in m, weight of protective gear in kg, and what they wear (ordinary, thin, coated, double, sealed or closed).
+        Copying the rows from a spreadsheet works too. A first line that names the columns lets you leave some out or put them
+        in another order.</p>
+      <textarea id="paste-text" rows="8" aria-label="Crew list" placeholder="W-101, T. Example, Stope 4, 41, yes, female, 62, 1.60, 6, sealed" required></textarea>
+      <p id="paste-error" class="field-error" role="alert"></p>
+      <div class="group end">
+        <button id="paste-cancel" type="button">Cancel</button>
+        <button id="paste-save" type="submit" class="primary">Add them</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="words" class="wide">
+    <h2 id="words-title"></h2>
+    <p><strong>A wrong word in a warning can hurt someone.</strong> Let someone who speaks the language well fill this in, and
+      let a second person read it.</p>
+    <p class="muted">Each phrase is saved when you leave its box; an empty one stays English. The phone fills in what stands in
+      { }, such as a name, so copy that exactly. To have it done elsewhere, copy the English into a spreadsheet, let them fill in
+      the next column, and paste that column into the first box.</p>
+    <div id="words-list" class="words form"></div>
+    <p id="words-error" class="field-error" role="alert"></p>
+    <div class="toolbar">
+      <span id="words-count" class="muted"></span>
+      <div class="group">
+        <button id="words-copy" type="button">Copy the English</button>
+        <button id="words-close" type="button" class="primary">Done</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="code">
+    <h2 id="code-title"></h2>
+    <div id="code-image" class="code-image"></div>
+    <label id="code-which-field">Address <select id="code-which"></select></label>
+    <ol id="code-steps" class="plain-steps"></ol>
+    <p id="code-status" class="field-status" role="status"></p>
+    <div class="group end">
+      <button id="code-copy" type="button">Copy the link</button>
+      <button id="code-close" type="button" class="primary">Done</button>
+    </div>
+  </dialog>
+  <button id="glance-dim" type="button" class="dim" hidden>
+    <span id="glance-dim-lamp"></span>
+    <span id="glance-dim-text"></span>
+    <small>Tap to wake</small>
+  </button>
   <p id="toast" class="toast" role="status" hidden></p>
 
   <script src="src/model.js"></script>
   <script src="src/data.js"></script>
   <script src="src/alerts.js"></script>
+  <script src="src/qr.js"></script>
+  <script src="src/words.js"></script>
+  <script src="src/icons.js"></script>
   <script src="src/views.js"></script>
+  <script src="src/manage.js"></script>
+  <script src="src/trends.js"></script>
+  <script src="src/records.js"></script>
+  <script src="src/papers.js"></script>
   <script src="src/app.js"></script>
 </body>
 </html>

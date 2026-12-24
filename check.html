@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#060708">
+  <title>Prepare this phone</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="phone.css">
+</head>
+<body class="phone">
+  <header class="phone-top"><strong>Heat Watch</strong></header>
+  <main>
+    <section class="checks">
+      <h1>Prepare this phone</h1>
+      <p>For whoever hands out the phones. Do this once on each phone, before a worker gets it.</p>
+      <div id="verdict" class="wrong" role="status">Checking…</div>
+
+      <div class="card">
+        <h2>1. Trust this site</h2>
+        <p id="trust-text"></p>
+        <div id="trust" hidden>
+          <a id="certificate" class="button primary" href="heat-watch.crt" download>Download the certificate</a>
+          <ol>
+            <li>Give the phone a screen lock. Android asks for one.</li>
+            <li>Open <strong>Settings</strong> and search there for <strong>certificate</strong>. The way there is often Security,
+              Encryption &amp; credentials, Install a certificate. On a Samsung: Security, Other security settings, Install from phone storage.</li>
+            <li>Choose <strong>CA certificate</strong>, <strong>Install anyway</strong>, and the file <strong>Heat Watch</strong> under Downloads.</li>
+            <li>Close Chrome, open it again and scan the same code.</li>
+          </ol>
+          <p class="muted">The certificate can only vouch for private network addresses, never for a web site. Android may keep
+            saying that the network can be monitored: that is because of this certificate.</p>
+          <p class="muted">Without it the phone works too, but it warns about the connection about once a week, and the page
+            cannot be opened again where there is no signal.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2. What this phone can do</h2>
+        <ul id="checks"></ul>
+        <button id="noise" type="button">Make the noise of the alarm</button>
+        <div id="heard" class="group" hidden>
+          <span>Was it loud enough?</span>
+          <button id="loud" type="button">Yes</button>
+          <button id="quiet" type="button">No</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3. Is there signal where people work?</h2>
+        <p id="reach" class="reach" role="status"></p>
+        <p>Walk there with this page open. Every second it asks the computer for an answer.</p>
+        <p id="lost" class="muted"></p>
+      </div>
+
+      <div class="card">
+        <h2>Then</h2>
+        <p>Scan the code of the worker who gets this phone. In Chrome, choose <strong>Add to Home screen</strong> in the menu, so
+          that they find the page again.</p>
+      </div>
+    </section>
+  </main>
+  <script src="src/icons.js"></script>
+  <script src="src/check.js"></script>
+</body>
+</html>

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const M = require('../src/model.js');
-const { AlertLog, toCsv } = require('../src/alerts.js');
+const { AlertLog, soundFor, toCsv } = require('../src/alerts.js');
 const { Shift, createServer, hashToken } = require('../server.js');
 const { evaluate } = require('../scripts/validate.js');
 const D = require('../src/data.js');
@@ -49,6 +49,21 @@ test('alerts are raised once per worsening and acknowledged once', () => {
   assert.ok(log.update('A', frame(5, 'high')));
   assert.strictEqual(log.ack(log.items[0].id, 'Sup', 6), true);
   assert.strictEqual(log.ack(log.items[0].id, 'Other', 7), false);
+});
+
+test('the control room hears a person in danger first, then a lost server, then a silent worker', () => {
+  const a = (level, late = false) => ({ level, late }), overdue = x => x.late;
+  const loudness = (open, lost = false) => { const s = soundFor(open, overdue, lost); return s && [s.tones.length, s.every]; };
+  assert.strictEqual(loudness([]), null);
+  assert.deepStrictEqual(loudness([a('nodata')]), [1, 20]);
+  assert.deepStrictEqual(loudness([a('nodata', true)]), [1, 6], 'more often once it is overdue');
+  assert.deepStrictEqual(loudness([a('nodata')], true), loudness([], true), 'losing the server matters more');
+  assert.ok(loudness([], true), 'a lost server is never silent');
+  assert.deepStrictEqual(loudness([a('high')], true), [1, 2], 'a person in danger comes first');
+  assert.deepStrictEqual(loudness([a('high'), a('critical')]), [2, 2]);
+  assert.deepStrictEqual(loudness([a('high', true), a('critical')]), [4, 2]);
+  const shakes = (open, lost = false) => Boolean(soundFor(open, overdue, lost)?.urgent);
+  assert.deepStrictEqual([shakes([a('high')]), shakes([a('critical', true)]), shakes([], true), shakes([a('nodata', true)])], [true, true, true, false]);
 });
 
 test('alert export defuses spreadsheet formulas', () => {
@@ -161,7 +176,7 @@ test('validation report measures error and missed events', () => {
   for (let t = 0; t < 30; t++) rows.push(`A,${t},70,${t < 20 ? 37.0 : 38.8}`);
   const r = evaluate(D.parseCsv(rows.join('\n')));
   assert.strictEqual(r.minutes, 30);
-  assert.strictEqual(r.sensitivity, 0);
-  assert.strictEqual(r.events[0].leadMin, null);
+  assert.deepStrictEqual([r.troubles, r.warned, r.hotFlagged], [1, 0, 0]);
+  assert.deepStrictEqual(r.missed, [{ id: 'A', trouble: 20 }]);
   assert.ok(r.bias < 0);
 });

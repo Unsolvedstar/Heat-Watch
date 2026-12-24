@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#060708">
+  <title>Heat Watch phone</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="manifest" href="phone.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="phone.css">
+</head>
+<body class="phone">
+  <header class="phone-top">
+    <div>
+      <strong id="me">Heat Watch</strong>
+      <span id="where"></span>
+    </div>
+    <span id="signal"></span>
+  </header>
+  <p id="practice-label" class="practice" data-say="practice" hidden></p>
+  <main>
+    <div id="mate" class="mate" role="alert" hidden>
+      <h1 id="mate-title"></h1>
+      <p id="mate-text"></p>
+      <p id="mate-who"></p>
+      <button id="mate-yes" type="button" class="primary"></button>
+      <button id="mate-no" type="button" data-say="mate.cannot"></button>
+    </div>
+
+    <ol id="steps" class="steps" hidden>
+      <li data-step="agree" data-icon="shield"><span data-say="step.agree"></span></li>
+      <li data-step="strap" data-icon="strap"><span data-say="step.strap"></span></li>
+      <li data-step="rest" data-icon="sit"><span data-say="step.rest"></span></li>
+      <li data-step="watch" data-icon="helmet"><span data-say="step.work"></span></li>
+    </ol>
+    <label id="language-field" class="language" data-icon="globe" hidden><span>Language</span> <select id="language"></select></label>
+
+    <section id="step-none" class="alone" data-icon="phone" hidden>
+      <h1 id="none-title">This phone is not linked</h1>
+      <p id="none-text">Ask your supervisor to open Heat Watch, choose Crew, then Pair phone. Scan the code with this phone's camera.</p>
+    </section>
+
+    <section id="step-agree" hidden>
+      <h1 id="agree-title"></h1>
+      <p id="browser" class="wrong" hidden></p>
+      <div class="card">
+        <h2 data-say="sends"></h2>
+        <ul class="pictured">
+          <li data-icon="heart"><span data-say="sends.heart"></span></li>
+          <li data-icon="sleep"><span data-say="sends.rest"></span></li>
+          <li id="agree-moves" data-icon="phone"><span data-say="sends.moves"></span></li>
+          <li data-icon="shield"><span data-say="sends.not"></span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2 data-say="sees"></h2>
+        <ul class="pictured">
+          <li data-icon="screen"><span id="agree-who"></span></li>
+          <li id="agree-medical" data-icon="record"><span data-say="sees.medical"></span></li>
+          <li id="agree-mates" data-icon="people"><span data-say="sees.mates"></span></li>
+          <li id="agree-push" data-icon="bell"><span data-say="sees.push"></span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2 data-say="can"></h2>
+        <ul class="pictured">
+          <li data-icon="sound"><span data-say="can.warn"></span></li>
+          <li data-icon="hand"><span><strong data-say="can.miss"></strong> <span data-say="can.stop"></span></span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2 data-say="rights"></h2>
+        <ul class="pictured">
+          <li data-icon="signoff"><span data-say="rights.choice"></span></li>
+          <li data-icon="ask"><span id="agree-rights"></span></li>
+        </ul>
+      </div>
+      <button id="agree" type="button" class="primary" data-icon="check"><span data-say="agree"></span></button>
+      <button id="disagree" type="button" data-say="agree.no"></button>
+    </section>
+
+    <section id="step-no" class="alone" data-icon="shield" hidden>
+      <h1 data-say="no.title"></h1>
+      <p data-say="no.text"></p>
+      <button id="again" type="button" data-say="no.again"></button>
+    </section>
+
+    <section id="step-strap" hidden>
+      <h1 id="strap-title"></h1>
+      <ol class="pictured large card">
+        <li data-icon="wet"><span data-say="strap.wet"></span></li>
+        <li data-icon="strap"><span data-say="strap.tight"></span></li>
+        <li data-icon="bluetooth"><span data-say="strap.bluetooth"></span></li>
+      </ol>
+      <button id="connect" type="button" class="primary"></button>
+      <p id="strap-status" class="field-status" role="status"></p>
+      <button id="strap-next" type="button" class="primary" data-say="next" hidden></button>
+      <button id="practise" type="button" class="link" data-say="strap.practise"></button>
+    </section>
+
+    <section id="step-rest" hidden>
+      <h1 id="rest-title"></h1>
+      <p id="rest-text"></p>
+      <div class="card">
+        <p class="beat" data-icon="heart"><b id="rest-hr">–</b> <span data-say="beats"></span></p>
+        <progress id="rest-bar" max="100" value="0" aria-labelledby="rest-title"></progress>
+      </div>
+      <div class="card ask">
+        <label><span data-say="rest.sleep"></span> <select id="slept"></select></label>
+        <label><span data-say="rest.before"></span> <select id="slept-before"></select></label>
+        <label><span data-say="rest.awake"></span> <select id="awake"></select></label>
+      </div>
+      <button id="rest-start" type="button" class="primary"></button>
+      <button id="rest-done" type="button" class="primary" data-say="rest.done" hidden></button>
+      <button id="rest-skip" type="button" data-say="rest.skip"></button>
+    </section>
+
+    <section id="step-watch" hidden>
+      <div id="lamp" class="lamp" role="status">
+        <span id="lamp-icon"></span>
+        <h1 id="lamp-title"></h1>
+        <small id="lamp-english"></small>
+        <span id="lamp-do" class="do"></span>
+        <p id="lamp-text"></p>
+      </div>
+      <button id="quieten" type="button" data-icon="mute" hidden><span id="quieten-text"></span></button>
+      <ul id="watch-note" class="notes pictured" role="status"></ul>
+      <ul class="today card pictured">
+        <li class="beat" data-icon="heart"><span><b id="watch-hr">–</b> <span data-say="beats"></span></span></li>
+        <li id="today-drink" data-icon="drink" hidden><span id="drink-text"></span></li>
+        <li id="today-pace" data-icon="clock" hidden><span id="pace-text"></span></li>
+        <li id="today-heat" data-icon="thermometer" hidden><span><span id="heat-text"></span> <progress id="heat-bar" max="100" value="0" aria-labelledby="heat-text"></progress></span></li>
+        <li id="today-power" data-icon="battery" hidden><span id="watch-info"></span></li>
+      </ul>
+      <div id="pretend" class="sleep" role="group" aria-label="Pretend to be" hidden></div>
+      <div class="group">
+        <button id="add-sensor" type="button" data-icon="plus"><span data-say="sensor"></span></button>
+        <button id="finish" type="button" data-icon="signoff"><span id="finish-text"></span></button>
+      </div>
+      <p class="muted" data-say="open"></p>
+      <div class="foot"><button id="unwell" type="button" class="unwell" data-icon="unwell"><span data-say="unwell"></span></button></div>
+    </section>
+  </main>
+
+  <dialog id="check" role="alertdialog" aria-labelledby="check-title">
+    <h1 id="check-title"></h1>
+    <p id="check-text"></p>
+    <p id="check-left"></p>
+    <button id="check-fine" type="button" class="primary" data-icon="check"><span id="check-fine-text"></span></button>
+    <button id="check-unwell" type="button" class="unwell" data-icon="unwell"><span data-say="unwell"></span></button>
+    <button id="check-with" type="button" data-icon="people"><span data-say="check.with"></span></button>
+  </dialog>
+
+  <dialog id="sure">
+    <h2 id="sure-title"></h2>
+    <p id="sure-text"></p>
+    <div class="choices">
+      <button id="sure-no" type="button"></button>
+      <button id="sure-yes" type="button" class="danger"></button>
+    </div>
+  </dialog>
+  <button id="dim" type="button" class="dim" hidden>
+    <span id="dim-lamp"></span>
+    <span id="dim-text"></span>
+    <small data-say="wake"></small>
+  </button>
+
+  <script src="src/model.js"></script>
+  <script src="src/ble.js"></script>
+  <script src="src/still.js"></script>
+  <script src="src/words.js"></script>
+  <script src="src/icons.js"></script>
+  <script src="src/phone.js"></script>
+</body>
+</html>

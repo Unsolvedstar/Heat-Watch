@@ -1,0 +1,114 @@
+/* The page on a worker's phone: large, dark, usable with gloves. Loaded after styles.css. */
+.phone { --page: #0c0e10; --surface: #181b1e; --raised: #25292d; --ink: #fff; --ink2: #d3d7da; --muted: #a9afb4; --grid: #2f3438; --axis: #59616a;
+  --border: rgba(255, 255, 255, .14); --track: #31363b; --accent: #6cb0f5; --accent-ink: #06101c;
+  --critical: #d4252c; --high: #f28a38; --nodata: #9b82e8; --caution: #f7c832; --normal: #97a0a7; --mark: #16181a;
+  color-scheme: dark; font-size: 18px; }
+html:has(> .phone) { scrollbar-width: none; }
+html:has(> .phone), .phone { overscroll-behavior-y: contain; } /* pulling down must not reload the page */
+.phone main { overflow: visible; padding: 14px 14px 32px; max-width: 540px; margin: 0 auto; }
+.phone section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.phone h1 { font-size: 27px; }
+.phone h2 { font-size: 18px; }
+.phone .card { border-radius: 16px; padding: 14px; gap: 12px; }
+.phone button { min-height: 58px; font-size: 19px; line-height: 1.2; border-radius: 14px; }
+.phone button .icon { width: 26px; height: 26px; }
+.phone button.link { min-height: 48px; color: var(--ink2); }
+.phone .group button { flex: 1 1 150px; padding: 7px 8px; font-size: 18px; }
+.phone-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: #060708; }
+.phone-top div { display: grid; min-width: 0; }
+.phone-top .icon { width: 18px; height: 18px; }
+#where, #signal { display: flex; align-items: center; gap: 6px; }
+#where { color: var(--ink2); font-size: 16px; }
+#signal { flex: none; font-size: 16px; color: var(--ink2); }
+#signal.bad { padding: 6px 12px; border-radius: 99px; background: #fff; color: #16181a; font-weight: 700; }
+.language { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; color: var(--ink2); }
+.language span { flex: 1; }
+.language select { min-height: 50px; font-size: 18px; max-width: 60%; }
+.practice { background: var(--caution); color: var(--mark); font-weight: 700; text-align: center; padding: 6px 12px; font-size: 16px; }
+.wrong { padding: 14px; border: 3px solid var(--caution); border-radius: 16px; font-weight: 600; }
+.alone { justify-items: center; text-align: center; padding: 40px 6px; }
+.alone > .icon { width: 84px; height: 84px; stroke-width: 1.3; color: var(--muted); }
+.alone button { width: 100%; }
+
+/* A picture beside every sentence. Never a picture alone: half of the farm workers asked in one study misread them. */
+.pictured { display: grid; gap: 14px; }
+.pictured li { display: flex; align-items: center; gap: 14px; }
+.pictured li > span { flex: 1; min-width: 0; }
+.pictured li > .icon { width: 30px; height: 30px; color: var(--ink2); }
+.pictured.large li > .icon { width: 64px; height: 64px; stroke-width: 1.5; color: var(--ink); }
+
+/* where someone is on the way to work */
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 18px; }
+.steps li { display: grid; justify-items: center; gap: 4px; padding-top: 10px; border-top: 5px solid var(--track); font-size: 15px; color: var(--muted); text-align: center; }
+.steps li .icon { width: 28px; height: 28px; }
+.steps li.done { border-color: var(--normal); }
+.steps li[aria-current] { border-color: var(--accent); color: var(--ink); font-weight: 600; }
+
+/* how they are doing, and what to do */
+.lamp { border: 4px solid var(--lvl); border-radius: 22px; background: var(--surface); padding: 20px 14px; text-align: center; display: grid; gap: 10px; justify-items: center; }
+.lamp h1 { font-size: 31px; }
+.lamp p { font-size: 19px; }
+.lamp small { font-size: 17px; }
+.lamp small:empty, .lamp .do:empty { display: none; }
+#lamp-icon .lamp-icon { display: block; width: 104px; height: 104px; }
+.do { display: flex; justify-content: center; gap: 26px; }
+.do .icon { width: 62px; height: 62px; stroke-width: 1.6; }
+.lamp.lvl-high, .lamp.lvl-critical { background: var(--lvl); color: var(--on); }
+.lamp.lvl-high .lamp-icon { --high: #16181a; } .lamp.lvl-high .lamp-icon .mark { stroke: #f28a38; }
+.lamp.lvl-critical .lamp-icon { --critical: #fff; } .lamp.lvl-critical .lamp-icon .mark { stroke: #d4252c; }
+.notes:empty { display: none; }
+.notes li { padding: 12px 14px; border: 2px solid var(--axis); border-radius: 16px; background: var(--surface); }
+.notes li.bad { border-color: #fff; background: #fff; color: #16181a; font-weight: 700; }
+.notes li.bad > .icon { color: inherit; }
+.today li { padding-bottom: 14px; border-bottom: 1px solid var(--grid); }
+.today li:last-child, .today li:not(:has(~ li:not([hidden]))) { padding-bottom: 0; border-bottom: 0; }
+.beat { display: flex; align-items: center; gap: 14px; color: var(--ink2); }
+.beat .icon { width: 30px; height: 30px; }
+.beat b { font-size: 40px; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; vertical-align: -4px; }
+.phone progress { display: block; appearance: none; width: 100%; height: 12px; border: 0; border-radius: 6px; background: var(--track); overflow: hidden; }
+.phone progress::-webkit-progress-bar { background: var(--track); }
+.phone progress::-webkit-progress-value { background: var(--accent); border-radius: 6px; }
+.phone progress::-moz-progress-bar { background: var(--accent); }
+.phone progress.full::-webkit-progress-value { background: var(--caution); }
+#heat-bar { margin-top: 8px; }
+.ask label { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 12px; align-items: center; }
+.ask select { min-height: 52px; font-size: 20px; }
+.sleep { display: flex; flex-wrap: wrap; gap: 8px; }
+.sleep button { flex: 1 1 100px; padding: 6px; font-size: 17px; }
+
+/* Someone else needs help: blue, so it is not mistaken for this person's own warning. */
+.mate { display: grid; gap: 12px; margin-bottom: 14px; padding: 16px; border: 4px solid var(--accent); border-radius: 22px; background: #10304f; font-size: 19px; }
+.mate p:empty { display: none; }
+.mate.going #mate-yes { margin-top: 80px; } /* not where "I am going" was: a pocket may press there again */
+
+/* "Are you all right?" fills the screen: it must be answered with gloves on, or be seen by whoever finds them. */
+.phone #check { width: 100%; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; padding: 24px 16px; background: var(--page); }
+.phone #check[open] { display: grid; align-content: center; justify-items: center; gap: 16px; text-align: center; }
+.phone #check h1 { font-size: 34px; }
+.phone #check p { max-width: 460px; font-size: 20px; }
+.phone #check p:empty { display: none; }
+.phone #check button { width: 100%; max-width: 460px; min-height: 88px; font-size: 23px; }
+.phone #check.silent { background: var(--critical); color: #fff; }
+.phone #check.silent button { background: #fff; border-color: #fff; color: #16181a; }
+.phone #check-left { font-weight: 700; font-variant-numeric: tabular-nums; }
+.phone #check.again { padding-top: 136px; }
+.phone #check.again button { position: absolute; inset: 24px 0 auto; width: calc(100% - 32px); margin: 0 auto; }
+.phone #sure { font-size: 19px; }
+.phone #sure h2 { font-size: 24px; }
+
+.phone .unwell { background: var(--critical); border-color: var(--critical); color: #fff; font-weight: 700; min-height: 80px; font-size: 25px; }
+.phone .unwell .icon { width: 36px; height: 36px; }
+/* Always in sight and in the same place, whatever the page shows: a worker in trouble must not have to look for it. */
+.foot { position: fixed; inset: auto 0 0; padding: 10px 14px; background: var(--page); border-top: 1px solid var(--axis); }
+.foot button { display: flex; width: 100%; max-width: 512px; margin: 0 auto; }
+#step-watch { padding-bottom: 96px; }
+.phone .dim { border-radius: 0; font-size: 19px; }
+
+/* ---- check.html: preparing a phone ---- */
+.checks .wrong.good { border-color: var(--normal); }
+.checks ol { list-style: decimal; padding-left: 24px; display: grid; gap: 8px; }
+.checks #trust, .checks #checks { display: grid; gap: 14px; }
+.checks #checks li { display: flex; gap: 12px; align-items: center; }
+.checks .lamp-icon { width: 32px; height: 32px; }
+.checks .reach { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 700; }
+.checks a.button { display: flex; align-items: center; justify-content: center; min-height: 58px; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-weight: 600; text-decoration: none; }

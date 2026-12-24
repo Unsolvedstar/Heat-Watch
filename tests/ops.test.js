@@ -24,6 +24,9 @@ test('threshold files need a named approver and can only be stricter', () => {
   assert.throws(() => checkLimits(approved({ psiCritical: 9 }), CFG), /between/);
   assert.throws(() => checkLimits(approved({ weights: 1 }), CFG), /unknown/);
   assert.throws(() => checkLimits(approved({ coreCritical: 37.8, coreCaution: 38 }), CFG), /below/);
+  assert.throws(() => checkLimits(approved({ riskHigh: 40 }), CFG), /between/);
+  assert.throws(() => checkLimits(approved({ riskHigh: 10 }), CFG), /riskCaution must be below/);
+  assert.doesNotThrow(() => checkLimits(approved({ riskHigh: 20, riskCaution: 10 }), CFG));
   assert.throws(() => checkLimits({ approvedOn: '2027-01-01' }, CFG), /approvedBy/);
   const example = require('../examples/thresholds.example.json');
   assert.doesNotThrow(() => checkLimits(example, CFG));
@@ -32,17 +35,18 @@ test('threshold files need a named approver and can only be stricter', () => {
 test('a restart refuses to replay a shift under different thresholds', () => {
   const journal = path.join(dir(), 'shift.jsonl');
   const limits = checkLimits(approved({ coreCritical: 38.2, psiCritical: 7 }), CFG);
-  new Shift({ journal, limits });
+  const first = new Shift({ journal, limits });
+  assert.doesNotThrow(() => new Shift({ journal }), 'nobody has worked yet, so nothing would be rewritten');
+  first.addSample({ worker_id: 'A', hr_bpm: 80 });
   const reordered = { ...limits, values: { psiCritical: 7, coreCritical: 38.2 } };
   assert.doesNotThrow(() => new Shift({ journal, limits: reordered }));
   assert.throws(() => new Shift({ journal }), /different thresholds/);
 });
 
-test('an untrustworthy heart rate is never shown as clear and gets no forecast', () => {
+test('an untrustworthy heart rate is never shown as clear', () => {
   const p = new Profiler({ hrUnreliable: true });
   const f = p.push({ t: 0, hr: 70, rmssd: 40, skin: 33, wbgt: 22 });
   assert.strictEqual(f.level, 'caution');
-  assert.strictEqual(f.forecast, null);
   assert.match(f.reasons.join(), /check in person/);
   const [w] = parseCsv('worker_id,minute,hr_bpm,hr_unreliable\nA,0,70,yes');
   assert.strictEqual(w.profile.hrUnreliable, true);
@@ -96,7 +100,7 @@ test('monitoring continues and says so when saving fails; health reports it', as
   const shift = new Shift({ journal, mirror: path.join(folder, 'missing', 'shift.jsonl') });
   const base = await serve(t, shift, 'token');
   await shift.mirrorQueue;
-  assert.match(shift.state().problems.join(), /backup copy/);
+  assert.match(shift.state().problems.join(), /second copy/);
   fs.rmSync(journal);
   fs.mkdirSync(journal); // appending to a folder fails
   assert.doesNotThrow(() => shift.addSample({ worker_id: 'A', hr_bpm: 80 }));
@@ -131,8 +135,11 @@ test('shared dashboard answers are refreshed after any visible change', async t 
 test('only one server may use a data folder; a dead one does not block it', () => {
   const folder = dir();
   const release = lock(folder);
-  assert.throws(() => lock(folder), /already using/);
+  assert.throws(() => lock(folder), /already running/);
   release();
   fs.writeFileSync(path.join(folder, 'server.lock'), '999999999');
+  assert.doesNotThrow(() => lock(folder)());
+  if (process.platform !== 'win32') return;
+  fs.writeFileSync(path.join(folder, 'server.lock'), '4'); // running, but it is Windows itself
   assert.doesNotThrow(() => lock(folder)());
 });

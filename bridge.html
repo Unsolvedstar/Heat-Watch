@@ -11,18 +11,19 @@
     <form id="bridge-form" class="card">
       <span class="lamp-mark" aria-hidden="true"></span>
       <h1>Sensor bridge</h1>
-      <p class="muted">Sends one worker's Bluetooth heart rate strap to Heat Watch. Keep this page open and this
-        computer awake and in range.</p>
+      <p class="muted">Sends one worker's Bluetooth sensors to Heat Watch: a heart rate strap or armband, and
+        optionally a CORE body temperature sensor. Keep this page open and this computer or phone awake and in range.</p>
       <label for="worker">Worker ID</label>
       <input id="worker" type="text" required pattern="[A-Za-z0-9_.\-]{1,40}" autocomplete="off">
       <label for="device-token">Sensor token</label>
       <input id="device-token" type="password" required autocomplete="off">
-      <button id="connect" type="submit" class="primary">Connect strap</button>
+      <button id="connect" type="submit" class="primary">Connect a sensor</button>
       <button id="disconnect" type="button" disabled>Disconnect</button>
       <p id="bridge-status" role="status">Not connected.</p>
       <p id="bridge-reading" class="muted"></p>
-      <p class="disclaimer">Heart rate and beat intervals only. A strap has no skin temperature, and WBGT must come
-        from zone sensors. Not tested with every strap; not intrinsically safe equipment.</p>
+      <p id="bridge-core" class="muted"></p>
+      <p class="disclaimer">Air temperatures must come from zone sensors. Tested with simulated sensors only, not real
+        hardware. Check that every device is approved before taking it underground.</p>
     </form>
   </main>
   <script src="src/ble.js"></script>

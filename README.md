@@ -1,261 +1,260 @@
-# Worker Fatigue & Heat-Stress Risk Profiler
+# Heat Watch
 
-A prototype that combines wearable data (heart rate, HRV, skin temperature) with underground
-temperatures to flag workers heading towards heat exhaustion.
+Heat Watch warns when someone working in heat may be about to overheat. It also asks people who stop moving whether they are all
+right, and raises the alarm when they do not answer. Each worker wears a heart rate strap linked to a phone. One Windows
+computer in the control room shows the whole crew.
 
-**It is not a medical or safety device and has not been validated against any worker data.**
-Do not use it to make decisions about real people.
+**It is a prototype, not a medical or safety device.** It has been tested on recorded laboratory data, never on
+miners and never with a real strap or phone. It can miss danger. Never use it to clear anyone to keep working.
 
-## Run
+## Try it first
 
-No packages to install. Needs a modern browser; the server and tests need Node 20.10 or later.
+Double-click **Try the demo**. A made-up crew works a four-hour shift in four minutes. After three minutes one of them stops
+moving and does not answer. It keeps nothing.
 
-| What | How |
-|---|---|
-| Replay in the browser | Open `index.html`. Starts with a simulated crew; can load a CSV. |
-| Live demo | `node server.js --demo`, then open the link it prints. One shift minute per second. |
-| Live monitoring | `node server.js --roster examples/roster.json`, then open the link. |
-| Tests | `node --test tests/` |
-| Browser test of every control | `node --experimental-websocket scripts/e2e.js` (needs Edge or Chrome) |
+**Look at it as**, at the top, shows the same shift the way a worker, a supervisor on the move, a manager, or a nurse or doctor sees
+it. At the end those who are well go home. Sign off the others and close the shift under **Shifts** to see its report.
 
-The demo shift lasts 240 minutes (4 real minutes). After that no more data arrives, so
-workers show lost signal.
+The zip file for a mine has all it needs. In the project folder itself, install [Node.js](https://nodejs.org) first, the
+version marked LTS.
 
-## Dashboard ("Heat Watch")
+## Who sees what
 
-**Control room**
-
-- **Priority strip:** the most urgent High or Critical worker and the first thing to do.
-- **Status tiles:** counts by level; click one to filter the crew.
-- **Heat runway:** minutes each worker has before the forecast reaches 38.5 °C. A short bar is
-  urgent. "Over 30 min" is a forecast, not a safe period.
-- **Section view:** zones with the highest wet bulb reported there and a lamp for each worker.
-  It is a schematic, not a mine map.
-- **Worker detail:** reasons, suggested actions, symptom report, trend charts (30 min, 90 min or
-  whole shift), score drivers and a data table.
-
-**Alerts** are raised when a worker moves to No data, High or Critical, and stay open until
-acknowledged by a named person. The log exports to CSV. **Data & limits** loads CSV files (button
-or drag and drop), offers a template and lists the thresholds in use.
-
-Also: light, dark and system themes; an alarm sound in live mode; a **Connection lost** banner.
-Withdrawing a symptom report asks for confirmation; making one does not. In replay mode,
-acknowledgements and symptom reports last only while the page is open.
-
-## Users and roles
-
-By default the server uses one shared token, printed in the link it shows. For individual
-sign-in, create a users file and start the server with it:
-
-```bash
-node scripts/add-user.js users.json "Shift supervisor" supervisor
-node scripts/add-user.js users.json "Gateway 1" device
-node server.js --users users.json --roster examples/roster.json
-```
-
-| Role | Can |
-|---|---|
-| `supervisor` | see the dashboard, report and withdraw symptoms, acknowledge alerts, register workers |
-| `viewer` | see the dashboard only |
-| `device` | send samples and zone readings only |
-
-Tie each strap's token to its worker, so it cannot send readings for anyone else (days, then
-worker IDs): `node scripts/add-user.js users.json "Strap 7" device 90 W-201`. A gateway that
-sends zone readings with a tied token also needs a `"zones"` list added to its entry.
-
-Each token is shown once; only its hash is stored. Tokens expire after 90 days (or the number
-of days given as a fourth argument), and the dashboard warns during the last 24 hours. With a users file, acknowledgements and
-symptom reports are recorded under the signed-in name. Restart the server after editing the file.
-Remove a user to revoke access early.
-
-## Live data
-
-The server listens on this computer only (`127.0.0.1`). Every API call needs
-`Authorization: Bearer <token>`. Without a users file, set `HEAT_TOKEN` to keep the same token
-across restarts; otherwise a new one is printed at each start.
-
-| Endpoint | Body (JSON object, or an array of them) |
-|---|---|
-| `POST /api/workers` | `worker_id`, and optionally `name`, `zone`, `age`, `acclimatized`, `rest_hr`, `base_rmssd`, `hours_slept` |
-| `POST /api/samples` | `worker_id`, `hr_bpm`, `rr_ms` (array) or `rmssd_ms`, `skin_temp_c`, `metabolic_w`, temperatures, optional `time` |
-| `POST /api/env` | `zone` and temperatures from a fixed sensor |
-| `POST /api/symptoms` | `worker_id`, `on` |
-| `POST /api/ack` | `id`, `by` |
-| `GET /api/state?since=N` | workers, results from minute N, alerts |
-
-Temperature fields: `wbgt_c` (or `tnwb_c` and `tg_c`), `wb_c`, `db_c`, in °C.
-
-```bash
-curl -H "Authorization: Bearer $HEAT_TOKEN" -d '{"worker_id":"W-201","hr_bpm":96,"skin_temp_c":34.1}' http://127.0.0.1:8080/api/samples
-```
-
-- Limits: 120 samples per worker per minute, 2,000 workers.
-- Samples are averaged per minute, so a result appears when the minute ends. Symptom reports
-  show at once.
-- Readings are treated as current. A `time` more than 90 seconds old is refused.
-- A zone reading applies to the minute it arrives in and is carried for up to 15 minutes.
-- Everything received is journalled to `data/shift.jsonl`, so a restart restores the shift.
-  Start each shift with `--new-shift`.
-
-### Sensor bridge (Bluetooth heart rate straps)
-
-`bridge.html`, served by the server, connects one strap that uses the standard Bluetooth Heart
-Rate service and posts heart rate and beat intervals every 10 seconds with a `device` token.
-It needs Chrome or Edge on `localhost` or HTTPS.
-
-To try it: start `node server.js` (**not** `--demo`, where a second counts as a minute and a
-strap would mostly show No data), open the printed link, choose **Data & limits**, then **Open the
-sensor bridge**. Enter a worker ID and the token from the terminal. The first result appears
-after about a minute; HRV needs a strap that sends beat intervals.
- Readings without skin contact are not sent,
-and nothing is queued while the link is down. **It has been tested with a simulated strap
-only**, not real hardware. A strap gives no skin temperature, and WBGT comes from zone sensors.
-Other wearables need their own gateway posting the format above.
-
-## Keeping it running
-
-| Need | How |
-|---|---|
-| Second copy of the shift | `--mirror D:\heat-backup`. To restore, copy that `shift.jsonl` back into the data folder and start the server. |
-| Uptime monitoring | `GET /healthz` (no token, no worker data) returns 503 if minutes are falling behind or saving fails |
-| Storage failure | monitoring continues and the dashboard shows a banner |
-| Two servers by mistake | the second refuses to start on the same data folder |
-
-Nothing restarts the server if it stops and there is no standby. Use the operating system's
-service manager and point an external monitor at `/healthz`.
-
-## Medically approved thresholds
-
-`--thresholds approved.json` applies a practitioner's values; see
-[`examples/thresholds.example.json`](examples/thresholds.example.json). The file needs a name
-and date and can only make the built-in values stricter. The dashboard shows who approved them,
-or "Not medically approved". Changing them needs `--new-shift`. The name is not verified.
-
-Set `hr_unreliable: true` on a worker (or in the CSV) when their heart rate cannot be trusted,
-for example because of medication. They are always at least **Caution**, with a prompt to check
-in person, and get no forecast. Alerts from a high estimate still apply. Record only the flag,
-not the medical reason.
-
-## Security and data
-
-| Protection | How |
-|---|---|
-| HTTPS | `--cert cert.pem --key key.pem` (TLS 1.2 or later) |
-| Encrypted journals | set `HEAT_JOURNAL_KEY` (16+ characters). Start with `--new-shift` when turning it on. Without the key the journal cannot be read: store it safely. |
-| Audit log | `data/audit.jsonl` records sign-ins, symptom reports, acknowledgements, registrations and refused requests. Check it with `node scripts/verify-audit.js`. |
-| Retention | `--retain-days 30` deletes archived shift journals older than that, at start-up |
-| Tokens | hashed at rest, expiring, with roles. A shared `HEAT_TOKEN` must be 16+ characters. |
-
-Limits of these: the audit log is not encrypted and holds names and worker IDs; its chain shows
-edits but not lines cut from the end, and without `HEAT_JOURNAL_KEY` someone with file access
-could rebuild it. Retention does not touch the audit log, exports or the current journal. There
-is no single sign-on, request-rate limiting or key rotation. This has not had a security
-review or penetration test.
-
-## Capacity
-
-`node scripts/load.js 200 480` on the development laptop, one 8-hour shift for 200 workers:
-
-| Measure | Result |
-|---|---|
-| Server work per shift minute | about 0.1 s (0.2 s worst) |
-| Dashboard first load / refresh | 5.9 MB / 0.3 MB before compression |
-| Journal size / restart | 30 MB / 4 s |
-| Server memory | 250 MB |
-
-The dashboard redraws 200 workers in about 40 ms.
-
-`node scripts/load-viewers.js 50 200`, dashboards polling over HTTP on the same computer:
-
-| Dashboards (200 workers) | First load, worst | Refresh, 95th percentile | Failed |
-|---|---|---|---|
-| 10 | 1.2 s | under 0.1 s | none |
-| 50 | about 5 s | under 0.5 s | none |
-| 100 | the test did not finish | | unknown |
-
-Whether the 100 case failed in the server or in the test program was not established; treat
-50 as the most tested. Network delay was not tested. One server handles one site and one shift,
-with no database or standby, so if the computer stops, monitoring stops.
-
-## CSV format (replay and validation)
-
-One row per worker per whole minute.
-
-| Column | Required | Notes |
+| | What they see | How they get in |
 |---|---|---|
-| `worker_id`, `minute`, `hr_bpm` | yes | `hr_bpm` may be blank for a dropout |
-| `rr_ms` or `rmssd_ms` | no | `rr_ms` is semicolon-separated intervals, at least 21 |
-| `skin_temp_c` | no | |
-| `wbgt_c`, or `tnwb_c` and `tg_c`; `wb_c`, `db_c` | no | |
-| `metabolic_w` | no | default 300 |
-| `core_temp_c` | no | measured core temperature, used only by validation |
-| `zone`, `age`, `acclimatized`, `rest_hr`, `base_rmssd`, `hours_slept`, `hr_unreliable` | no | read from the worker's first row |
+| **Worker** | On their own phone: how they are doing and what to do. Never anybody else's readings | A code, scanned once with that phone |
+| **Supervisor on the move** | On their own phone: does anybody need me now? The people, the places and the alerts | An invitation as **Supervisor** |
+| **Control room** | The whole crew, the places and the alerts, with an alarm sound | The icon on the computer |
+| **Manager** | **Trends**: how the shifts went and which places cause trouble. Never who it was about | An invitation as **Manager** |
+| **Nurse or doctor** | **Health records**: one person's shifts. Every record they open is written down | An invitation as **Nurse or doctor** |
+| **Someone who only looks** | The same as the control room, but they can change nothing | An invitation as **Looks only** |
 
-Defaults: age 35, resting HR 65, baseline RMSSD 40, **not** acclimatised. Use real
-per-worker baselines; the defaults can badly misjudge an individual.
+Print a page for each of them under **Set up**, **Paper to hand out**. It says what they see and what to do.
 
-## Validation
+## Set up your site, once
 
-`node scripts/validate.js your-data.csv` compares the model with measured core temperature:
-bias, error and limits of agreement, how many over-threshold minutes were flagged, false
-alarms, and warning time per worker. No such data has been run through it yet.
-A draft study and sign-off plan is in [`docs/validation-protocol.md`](docs/validation-protocol.md).
+**Installing it** takes one double-click and an administrator: [docs/install.md](docs/install.md). Nothing may be installed? Then
+double-click **Start Heat Watch** and leave its black window open.
 
-## How it works, and what has been checked
+**Set up** lists the first steps:
 
-| Piece | Source | Checked? |
+1. **Name the site**, say who to call in an emergency and who answers questions about personal information, and list the
+   places people work in.
+2. **Add the crew** under **Crew**, one by one or by pasting rows from a spreadsheet. Give each person's age and whether they are
+   used to working in heat, new to it, or back from leave. Weigh their protective gear once and enter that too: heavier gear means
+   shorter work in the heat, most of all for a lighter person. Say what they wear, too, and change it when they put on a suit that keeps
+   sweat in: that is far more dangerous than its weight. Body weight and height are optional, but with them Heat Watch says who the South
+   African guideline would keep off strenuous work in heat. Sex is optional and changes nothing.
+3. **Let phones connect.** Then choose **Prepare a phone** and do this with every phone. It makes the phone trust this
+   computer, and checks whether the phone is good enough.
+4. **Invite the others**: supervisors, manager, nurse or doctor. Each gets a link of their own.
+5. **Keep a second copy** on another disk, in case this computer breaks.
+6. **Add a language**, if your crew reads another one better than English. Someone who speaks it well fills in the
+   phrases, and a second person reads them. Each worker then chooses it on their phone.
+
+What to buy, including a phone made for mines: [docs/wearables.md](docs/wearables.md).
+
+**No strap yet?** Double-click **Practice strap**, and this computer pretends to be one. Scan a worker's code with a phone, choose
+this computer in the phone's list, then press 1 to 4 in the window to rest, work, overheat or let the strap come loose. If the
+computer has no Bluetooth, choose *Practise without a strap* on the phone. Practice is marked everywhere and kept apart
+from real readings.
+
+## Every shift
+
+**Before it starts**, open **Crew**. **Getting ready for the shift** says what is still missing: codes for the phones, the alarm
+sound, the temperature of each place. **Print codes for phones** makes a card for each worker. A code works for one phone, once, within
+30 days.
+
+**The worker**
+
+1. Opens the page on the phone and connects the strap.
+2. Sits still for three minutes before work, so the warnings fit them, and says how long they have slept.
+3. Keeps the phone on their body, charged, with the page open. The lamp on it says what to do, and it sounds an alarm.
+   In the heat it also says when to drink, every half hour.
+4. Answers when the phone asks **Are you all right?**
+5. Presses **I feel unwell** if something is wrong. The supervisor is told at once.
+6. Goes to help when the phone says that a workmate in the same place is in danger, if they can get there safely.
+
+**The supervisor**
+
+1. Measures the wet and dry bulb temperature in each place, and again every two hours: **Enter reading** in **Control
+   room**. Say there too how hard the work is. The place then shows how long to work and rest.
+2. Keeps the dashboard in front, with the sound on. Grey means that nothing is wrong. Colour, a shape and a word appear
+   only when somebody has to act.
+3. Answers every alert with what was done, and says whether the person really was too hot. **Shifts** adds up how
+   often Heat Watch was right at your site.
+4. Records cooling breaks. Heat Watch says when someone has not recovered yet.
+5. Signs people off once they have left the heat. Workers can do it on their phone, but not while they are High or
+   Critical or have reported feeling unwell.
+6. Closes the shift under **Shifts**. That saves a report to print or download.
+
+## If someone does not answer
+
+A phone asks **Are you all right?** when it has not felt its owner move for five minutes. Moving is answer enough. You
+can ask too, with **Ask if they are all right** in **Control room**. Then they have to press **I am fine**, twice,
+because a wet pocket can press a button too.
+
+Without an answer in one minute, or two when you asked, they are Critical whatever their heart rate. Their phone makes
+as much noise as it can, so that they can be found. The control room sounds the alarm, and workmates in the same place
+are asked to go.
+
+1. Send someone. **Check the air before anyone goes in:** what stopped them may still be there.
+2. Whoever reaches them presses **I am with them** on their phone, also twice.
+3. Once you know how they are, answer the alert or choose **They have been reached**.
+
+If their phone has no signal, your question cannot reach it, and the alarm goes after three minutes. Change the five
+minutes, or switch that question off, under **This site** in **Set up**.
+
+**If several people in one place are in trouble at once**, Heat Watch warns for the whole area. The ventilation may have
+stopped or the air may be bad. Get everyone out, and check both before anyone goes back.
+
+## Away from the control room
+
+**At a glance** shows in large letters whether anyone needs somebody now. Put it on a screen on the wall, or open it on
+your own phone, where it is called **Now** and opens by itself. It sounds the alarm there too, but only while the page is open.
+
+**Alerts on a locked phone** reach a phone in your pocket. They need the internet and a free app, ntfy:
+
+1. Tell your crew first, and fill in the part about it in the worker notice. Their phones ask them to agree again.
+2. In **Set up**, under **Alerts on a locked phone**, choose **Make an address**, then **Switch on**.
+3. Follow the steps shown there on the phone of each supervisor.
+4. Lock the phone and choose **Send a test**.
+
+The worker number, place and level of whoever is High or Critical then leave your site, but never a name or a reading. The
+service keeps them for 12 hours, and in backups for up to 14 days. Whoever knows the address can read them, so give it only
+to supervisors.
+
+**Someone must still watch the dashboard.** Messages can come late or not at all. An alert that nobody answers is sent three
+times at most, and a lost signal or a place that is only hot is not sent.
+
+## What the levels mean
+
+*Risk* is the estimated chance that someone reaches a core temperature of 38.5 °C, or has to stop, within 20 minutes.
+
+| Level | Raised by | Do |
 |---|---|---|
-| 1-hour WBGT limits by work rate and acclimatisation | NIOSH 2016-106 | Matches the document |
-| Underground bands: wet bulb above 25 monitor, 27.5-32.5 hot, above 32.5 or dry bulb above 37 abnormally hot | SA DMR thermal stress guideline, GN R146 (2016) | Matches; confirm it is still current |
-| WBGT without solar load: 0.7 Tnwb + 0.3 Tg | OSHA Technical Manual, III.4 | Matches |
-| Core temperature filter: 3 observation coefficients, observation SD 18.88, process SD 0.022, update equations | US patent 10,702,165 (Buller et al.) | Matches the patent text |
-| Filter starting temperature 37.1 °C | Falcone et al. 2024, describing Buller | Secondary source; the patent text may use another value |
-| Physiological Strain Index, fed the *estimated* core temperature | Moran et al. 1998, as quoted by Alele et al. 2021 | Secondary source |
-| Sustained heart rate above 180 minus age | NIOSH 2016-106 | Matches; the 5-minute duration is ours |
+| **Critical** | Risk of 75%, an estimated core temperature of 38.5 °C, very high strain, a report of feeling unwell, or no answer to *Are you all right?* | Stop work, call for help, cool them, stay with them |
+| **High** | Risk of 30%, a heart rate above 180 minus their age for 5 minutes, or an abnormally hot place | Out of the heat for a cooling break now |
+| **Caution** | Risk of 15%, an estimated core temperature of 38 °C, or a hot place | Water and an earlier break |
+| **No data** | No heart rate for 3 minutes | Contact them now. Then check strap, phone and signal |
+| **No alert** | None of these | Normal breaks. It does not prove they are safe |
 
-**Matching a formula is not validation.** The filter estimates core temperature from heart rate
-alone; its error for any individual underground can be large, and nothing here has been compared
-with measured temperatures. Heart-rate-altering medicines, fever and some heart conditions
-distort it: beta blockers can make a hot worker read low.
+## How long to work and rest
 
-**Patent:** the core temperature method is covered by US patent 10,702,165. Get legal advice on
-licensing before any commercial or operational use.
+Each place shows how many minutes of every hour to work there, for people who are used to the heat and for people who are
+not. The times follow the [limits of NIOSH](https://www.cdc.gov/niosh/docs/2016-106/pdfs/2016-106.pdf), a US health
+institute, and count on sitting still in the same place for the rest of the hour. They appear once you have measured the
+temperature and said how hard the work is. In an abnormally hot place there are none: take people out, or follow the site
+procedure. Your mine's code of practice comes first.
 
-**Heuristics invented for this prototype** (not fitted, not validated): score weights and
-scaling ranges, level cut-offs, the 38.5 °C action level, the 30-minute damped trend forecast
-and its uncertainty band, the fatigue index, the HRV and skin rules, what each SA band does
-to the alert level (hot: at least Caution; abnormally hot: at least High), treating globe
-temperature of 37 °C or more as abnormally hot, and using natural wet bulb when no wet bulb
-is sent. Tunable values are in `src/model.js`.
+**Back from a cooling break:** Heat Watch says *Not recovered yet* while someone's heart rate is above 90 (or more than 10
+above their own resting rate, if that is higher), their core temperature is 38 °C or more, or they feel unwell. When it no
+longer says so, check them face to face before you send them back.
 
-Safety behaviour:
+## People who are new to the heat
 
-- Without heart rate for more than 3 minutes a worker shows **No data**, or stays High or
-  Critical if that was their last level.
-- Reported symptoms force **Critical**.
-- Alerts escalate immediately and step down after 5 minutes of sustained improvement.
+[Almost half of deaths from heat at work](https://www.osha.gov/heat-exposure/protecting-new-workers) happen on someone's
+first day. So Heat Watch counts the time that people who are new, or back after a week or more away, spend in the heat. It
+tells them and you when it is enough for the day. The shares of a normal shift are
+[advice from NIOSH](https://www.cdc.gov/niosh/heat-stress/recommendations/acclimatization.html):
 
-## Files
+| Day in the heat | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| New | 20% | 40% | 60% | 80% | all |
+| Back from leave | 50% | 60% | 80% | all | |
 
-| Path | Contents |
+It can only count where the temperature has been measured. After a week, decide whether a new person is used to the heat
+and change it under **Edit**. Heat Watch never decides that for you.
+
+## People who are tired
+
+Before work the phone asks how long someone slept in the last two days and how long they have been awake. Heat Watch turns
+that into points, with
+[a rule made for Canadian aviation](https://publications.gc.ca/collections/collection_2013/tc/T52-4-87-4-2008-eng.pdf).
+From 5 points it tells you to keep an eye on them. From 9 the phone tells them to talk to you before they start: do not let
+them, and if they are already working, let someone take over.
+
+It rests on what people say, so nobody should be punished or lose pay for an honest answer. It never changes the heat level.
+
+## Looking back
+
+- **Shifts** has a report of every closed shift, with what happened to each person and how fast alerts were answered.
+- **Trends** adds the shifts up for a week, a month, three months or a year. **What stands out** comes first, each with what to do
+  about it.
+- **Health records** shows a nurse or doctor one person's shifts minute by minute. It is closed to everybody else, also to
+  the control room.
+
+**To play a shift again**, open its report and choose **Download every reading**. The file has worker numbers but no
+names. Then open `index.html` in the folder of the program, choose **About** and load the file.
+
+## When something goes wrong
+
+| You see | What it means | Do |
+|---|---|---|
+| **NO SIGNAL** on a phone | It warns the worker by itself and sends the missing minutes later. The control room shows No data | Check on the worker |
+| **CONNECTION LOST** on the dashboard, with an alarm | This screen no longer hears from Heat Watch | Check on workers by radio. It carries on by itself when the connection is back |
+| **Heat Watch is not running** after you press the icon | Nobody is being monitored | Check on workers by radio, and restart the computer. The shift is saved |
+| **NOBODY IS BEING MONITORED** in the black window | It could not start again. The reason is above that line | Go back to your site's usual checks |
+| **No workmate nearby can be asked** | Nobody else in that place has a phone in touch and is well enough to help | Send someone |
+| **Their phone cannot tell when they stop moving** | It has no movement sensor, or the worker has not allowed it | Ask them now and then if they are all right |
+| **Alerts are NOT reaching the phones of supervisors** | No internet, or the message service is down. The alarm on the dashboard still works | Stay at the dashboard. Check the internet connection |
+| **The second copy is not being written** | The other disk is missing or full | Connect it again |
+| A phone is lost or broken | | **New code** for that worker under **Crew**, on another phone. The old one stops working |
+
+## How good are the warnings?
+
+In two laboratory studies (49 people, 173 trials), judged by a version that had never seen them:
+
+- It warned before **98 of the 103** times someone reached 38.5 °C or had to stop, typically 20 minutes ahead.
+- **False alarms** took up 15% of the safe minutes in one study and 7% in the other.
+- The estimated core temperature is typically 0.3 °C off, and reads about 0.3 °C low in the hottest people.
+
+Can a phone tell that someone has stopped moving? In recordings of at most five and a half minutes, people who sat or stood
+with a phone in their pocket never went longer than three and a half minutes without a movement it could feel. That is why it
+waits for five. Longer recordings, and machines, have not been tested.
+
+Details and limits: [docs/validation-results.md](docs/validation-results.md).
+
+## What it cannot do
+
+- **It does not measure gas or oxygen.**
+- **It can fail to notice that someone has collapsed**, for example in a machine that runs or shakes, or when their phone
+  is not on them. When it does notice, the alarm goes after six minutes.
+- **The phone page must stay open with the screen on.** Without signal it opens only on a phone that was prepared.
+- **Ordinary phones are made for places up to 35 °C** and may shut down in greater heat.
+- **Ordinary phones and straps are not approved for gassy areas.**
+- **Some people's heart rate misleads**, for example because of beta blockers, fever or some heart conditions. Tick
+  *Heart rate may mislead* for them. They always show at least Caution.
+- The dashboard is in English only. So are the phones, until someone fills in another language.
+- Everything depends on one computer. If it stops, only the phones still warn.
+
+## Before using it with real people
+
+1. Try it yourself with a strap and a phone, first resting, then exercising somewhere cool. Then lie still and let the
+   alarm go.
+2. Have an occupational medical practitioner set the thresholds and actions, and fit them into the mine's code of
+   practice on thermal stress.
+3. Give every worker the notice in [docs/worker-notice.md](docs/worker-notice.md), once your information officer has
+   approved it.
+4. Get the mine's approval for every device taken underground.
+5. Run it beside your existing checks without acting on it, and compare. There is a
+   [draft study plan](docs/validation-protocol.md).
+
+## Not for sale
+
+The risk formula was fitted to the PROSPIE data from Loughborough University, which is licensed for **non-commercial use
+only**. The core temperature method is covered by US patent 10,702,165. Get legal advice before relying on it in a real
+operation, even without selling it.
+
+## More
+
+| | |
 |---|---|
-| `src/model.js` | The model |
-| `src/data.js` | Simulated crew and CSV import |
-| `src/alerts.js` | Alert log |
-| `src/app.js`, `src/views.js`, `index.html`, `styles.css` | Dashboard |
-| `server.js`, `lib/` | Live server, encryption, audit, thresholds and locking |
-| `docs/` | Draft validation protocol |
-| `bridge.html`, `src/ble.js`, `src/bridge.js` | Bluetooth sensor bridge |
-| `scripts/` | Validation, users, audit check, load test, browser test |
+| [docs/install.md](docs/install.md) | Installing it at a mine: the computer, the network, the phones, backup and updates |
+| [docs/wearables.md](docs/wearables.md) | Which straps and phones work |
+| [docs/worker-notice.md](docs/worker-notice.md) | Draft privacy notice |
+| [docs/validation-results.md](docs/validation-results.md) | How the warnings were tested |
+| [docs/validation-protocol.md](docs/validation-protocol.md) | Draft plan for a study with real workers |
+| [docs/technical.md](docs/technical.md) | Options, access, security, data formats, how the model works, tests |
 
-## Before any real use
-
-1. Validate against measured core temperature (ingestible sensor) from the target workforce.
-2. Have an occupational medical practitioner set thresholds and actions, and fit them into the
-   mine's mandatory code of practice on thermal stress.
-3. Handle biometrics as sensitive personal information (in South Africa, under POPIA): consent,
-   access control, retention limits, and no use for discipline.
-4. Run it with `--users`, HTTPS and `HEAT_JOURNAL_KEY`; add backups, uptime monitoring and a
-   fallback procedure; have it security tested. With the shared token any sender can also
-   acknowledge alerts, and names are not verified.
-5. Confirm the hardware and network are approved for underground use (intrinsic safety).
+On a Mac or Linux, run `npm run demo` or `npm start` in a terminal instead of double-clicking.

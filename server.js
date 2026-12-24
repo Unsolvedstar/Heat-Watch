@@ -4,377 +4,61 @@ const http = require('node:http');
 const https = require('node:https');
 const zlib = require('node:zlib');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { Profiler, CFG } = require('./src/model.js');
-const { AlertLog } = require('./src/alerts.js');
-const { simulate } = require('./src/data.js');
+const { CFG } = require('./src/model.js');
+const { Shift, BadRequest, need, maySignOff } = require('./lib/shift.js');
+const { Site } = require('./lib/site.js');
+const { Network } = require('./lib/network.js');
+const { ROLES, OWN_ONLY, hashToken, loadUsers } = require('./lib/accounts.js');
+const { startDemo, startPast } = require('./lib/demo.js');
 const secure = require('./lib/secure.js');
 const ops = require('./lib/ops.js');
+const { guide } = require('./lib/guide.js');
 
-const MAX_WORKERS = 2000;
-const MAX_SAMPLES_PER_MIN = 120; // per worker: contains a faulty or hostile sensor
-
-const KEEP_MIN = 12 * 60;
-const RECENT_MIN = 100; // sent on a dashboard's first load; older minutes come from /api/history
 const MAX_BODY = 256 * 1024;
-const FIELDS = { // wire name -> model name
-  hr_bpm: 'hr', rmssd_ms: 'rmssd', skin_temp_c: 'skin', wbgt_c: 'wbgt', tnwb_c: 'tnwb', tg_c: 'tg',
-  wb_c: 'wb', db_c: 'db', metabolic_w: 'metabolicW',
-};
-const ENV_KEYS = ['wbgt', 'tnwb', 'tg', 'wb', 'db'];
 const STATIC = {
   '/': ['index.html', 'text/html'],
   '/index.html': ['index.html', 'text/html'],
+  '/phone.html': ['phone.html', 'text/html'],
   '/styles.css': ['styles.css', 'text/css'],
-  '/bridge.html': ['bridge.html', 'text/html'],
-  ...Object.fromEntries(['model', 'data', 'alerts', 'views', 'app', 'ble', 'bridge'].map(n =>
+  '/phone.css': ['phone.css', 'text/css'],
+  '/icon.svg': ['icon.svg', 'image/svg+xml'],
+  '/icon-192.png': ['icon-192.png', 'image/png'],
+  '/icon-512.png': ['icon-512.png', 'image/png'],
+  '/phone.webmanifest': ['phone.webmanifest', 'application/manifest+json'],
+  '/sw.js': ['sw.js', 'text/javascript'],
+  '/check.html': ['check.html', 'text/html'],
+  ...Object.fromEntries(['model', 'data', 'alerts', 'icons', 'views', 'app', 'clock', 'manage', 'trends', 'records', 'qr', 'ble', 'still', 'words', 'phone', 'check', 'papers'].map(n =>
     [`/src/${n}.js`, [`src/${n}.js`, 'text/javascript']])),
 };
-
-class BadRequest extends Error {}
-const need = (ok, message) => { if (!ok) throw new BadRequest(message); };
-const validId = id => typeof id === 'string' && /^[\w.-]{1,40}$/.test(id);
-const text = (v, fallback) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 60) : fallback);
-const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
-
-// Past minutes keep what charts and review need; forecast curves and breakdowns are latest-only.
-const round = x => (typeof x === 'number' ? Math.round(x * 100) / 100 : x);
-function compact(f) {
-  const out = { t: f.t, level: f.level, reasons: f.reasons };
-  for (const k of ['score', 'ct', 'psi', 'hr', 'skin', 'wbgt', 'wbgtLimit', 'rmssd', 'hrvDrop', 'wb', 'saBand', 'fatigue']) {
-    out[k] = round(f[k]);
-  }
-  out.forecast = f.forecast ? { minutesToCritical: f.forecast.minutesToCritical } : null;
-  return out;
-}
-
-// What each role may do. "admin" is the single shared token used when no users file is given.
-const ROLES = {
-  admin: ['me', 'state', 'history', 'samples', 'env', 'workers', 'symptoms', 'ack'],
-  supervisor: ['me', 'state', 'history', 'workers', 'symptoms', 'ack'],
-  viewer: ['me', 'state', 'history'],
-  device: ['me', 'samples', 'env'],
+const POSTS = { // address -> method of the site, or of the shift when the site has none
+  samples: 'addSample', env: 'addEnv', workers: 'addWorker', remove: 'removeWorker', symptoms: 'setSymptoms', ack: 'acknowledge',
+  duty: 'setDuty', cooling: 'setCooling', baseline: 'setBaseline', consent: 'setConsent', help: 'setHelp', going: 'answerHelp',
+  check: 'setCheck', answer: 'setAnswer', work: 'setWork', pair: 'pair', invite: 'invite', revoke: 'revoke', site: 'update', push: 'tryPush',
+  language: 'setPhrase', end: 'endShift',
 };
-const hashToken = token => crypto.createHash('sha256').update(String(token)).digest('hex');
+const GETS = ['history', 'mine', 'see', 'setup', 'shifts', 'trends', 'records', 'words'];
+const KNOWN = new Set(Object.values(ROLES).flat());
 
-function loadUsers(file) {
-  const users = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (!Array.isArray(users) || !users.length) throw new Error(`${file}: expected a non-empty list of users.`);
-  for (const u of users) {
-    if (!u.name || !Object.hasOwn(ROLES, u.role) || u.role === 'admin' || !/^[0-9a-f]{64}$/.test(u.tokenHash)) {
-      throw new Error(`${file}: each user needs a name, a role (supervisor, viewer, device) and a tokenHash.`);
-    }
-    for (const k of ['workers', 'zones']) {
-      if (u[k] != null && !(u.role === 'device' && Array.isArray(u[k]))) throw new Error(`${file}: "${k}" is a list for device users only.`);
-    }
-    if (u.expires != null && Number.isNaN(Date.parse(u.expires))) throw new Error(`${file}: bad expiry date for ${u.name}.`);
-  }
-  return users;
-}
-
-// One shift: worker models, minute buckets and alerts, rebuilt from the journal on restart.
-class Shift {
-  constructor({ journal = null, speed = 1, now = Date.now, key = null, mirror = null, limits = null } = {}) {
-    this.limits = limits; // approved threshold file, or null for built-in values
-    this.mirror = mirror;
-    this.mirrorQueue = Promise.resolve();
-    this.problems = new Map(); // shown to the control room
-    this.version = 0; // bumped whenever what a dashboard sees changes
-    this.journal = journal;
-    this.key = null; // set once the journal's header has been read or written
-    this.speed = speed;
-    this.clock = now;
-    this.workers = new Map();
-    this.zones = new Map();
-    this.alerts = new AlertLog();
-    this.closed = -1; // last minute fed to the models
-    this.startMs = now();
-    const lines = journal && fs.existsSync(journal)
-      ? fs.readFileSync(journal, 'utf8').split('\n').filter(Boolean) : [];
-    if (!lines.length) {
-      if (journal && key) {
-        const header = secure.newHeader(key);
-        fs.writeFileSync(journal, header.line + '\n');
-        this.key = header.key;
-      }
-      this.write({ type: 'start', startMs: this.startMs, speed, limits: limits?.values ?? {} });
-      this.copyToMirror();
-      return;
-    }
-    this.key = secure.journalKey(lines[0], key);
-    lines.forEach((line, i) => {
-      if (i === 0 && this.key) return;
-      let event;
-      try {
-        event = JSON.parse(this.key ? secure.open(this.key, line) : line);
-      } catch {
-        if (i === lines.length - 1) { // torn final write after a crash: drop it
-          fs.writeFileSync(journal, lines.slice(0, i).join('\n') + '\n');
-          return;
-        }
-        throw new Error(`Journal ${journal} is corrupt at line ${i + 1}.`);
-      }
-      if (event.type === 'start') {
-        // Replaying under other thresholds would silently rewrite what the control room was told.
-        const sorted = o => JSON.stringify(Object.entries(o || {}).sort());
-        if (sorted(event.limits) !== sorted(limits?.values)) {
-          throw new Error('This shift started with different thresholds. Use the same file, or --new-shift.');
-        }
-        this.startMs = event.startMs;
-        this.speed = event.speed;
-        return;
-      }
-      this.advance(event.m);
-      this.apply(event);
-    });
-    if (this.minute() - this.closed > 24 * 60) {
-      throw new Error('The journal is more than 24 hours old. Start with --new-shift.');
-    }
-    this.copyToMirror();
-  }
-
-  mirrorTask(task) {
-    if (!this.mirror) return;
-    // Queued and asynchronous, so a slow second disk cannot stall monitoring.
-    this.mirrorQueue = this.mirrorQueue.then(task).catch(e => {
-      this.problems.set('mirror', `The backup copy of the shift is not being written (${e.code || e.message}).`);
-    });
-  }
-
-  // Runs once at start-up, before any line is queued, so nothing is copied twice.
-  copyToMirror() {
-    if (!this.journal || !this.mirror) return;
-    try {
-      fs.copyFileSync(this.journal, this.mirror);
-    } catch (e) {
-      this.mirrorTask(() => Promise.reject(e));
-    }
-    this.mirrorReady = true;
-  }
-
-  minute() { return Math.max(0, Math.floor(((this.clock() - this.startMs) * this.speed) / 60000)); }
-
-  write(event) {
-    if (!this.journal) return;
-    const plain = JSON.stringify(event);
-    const line = (this.key ? secure.seal(this.key, plain) : plain) + '\n';
-    try {
-      fs.appendFileSync(this.journal, line);
-    } catch (e) {
-      // Keep monitoring even if the disk fails, and say so.
-      this.problems.set('journal', `The shift is NOT being saved (${e.code || e.message}). A restart would lose it.`);
-    }
-    if (this.mirrorReady) this.mirrorTask(() => fs.promises.appendFile(this.mirror, line));
-  }
-
-  record(event) {
-    event.m = this.minute();
-    this.advance(event.m);
-    this.write(event);
-    this.apply(event);
-  }
-
-  // Close every minute before `target`.
-  advance(target = this.minute()) {
-    while (this.closed < target - 1) this.closeMinute(this.closed + 1);
-  }
-
-  closeMinute(m) {
-    for (const w of this.workers.values()) {
-      const zone = this.zones.get(w.zone);
-      const env = zone && zone.m === m ? zone.env : null;
-      const bucket = w.bucket && w.bucket.m === m ? w.bucket : null;
-      let frame;
-      if (bucket || (env && w.seen != null)) {
-        const sample = { t: m, ...env };
-        if (bucket) {
-          for (const [k, v] of Object.entries(bucket.values)) sample[k] = mean(v);
-          if (bucket.rr.length) sample.rr = bucket.rr;
-        }
-        frame = w.model.push(sample);
-      } else {
-        frame = w.model.assess(m);
-      }
-      this.publish(w, frame);
-    }
-    this.closed = m;
-  }
-
-  publish(w, frame) {
-    this.version++;
-    const last = w.frames[w.frames.length - 1];
-    if (last && last.t === frame.t) {
-      w.frames[w.frames.length - 1] = frame;
-    } else {
-      if (last) w.frames[w.frames.length - 1] = compact(last);
-      w.frames.push(frame);
-    }
-    if (w.frames.length > KEEP_MIN) w.frames.shift();
-    // A rostered worker who has not started yet shows No data but raises no alert.
-    if (w.seen != null || w.model.symptoms) this.alerts.update(w.id, frame);
-  }
-
-  register(info) {
-    this.version++;
-    let w = this.workers.get(info.id);
-    if (!w) {
-      w = { id: info.id, frames: [], bucket: null, seen: null, model: new Profiler(info.profile) };
-      this.workers.set(info.id, w);
-    } else {
-      Object.assign(w.model.p, info.profile);
-    }
-    Object.assign(w, { name: info.name, zone: info.zone, note: info.note });
-  }
-
-  apply(e) {
-    if (e.type === 'worker') {
-      this.register(e.info);
-    } else if (e.type === 'env') {
-      this.zones.set(e.zone, { m: e.m, env: e.env });
-    } else if (e.type === 'ack') {
-      this.alerts.ack(e.id, e.by, e.m);
-      this.version++;
-    } else if (e.type === 'symptoms') {
-      const w = this.workers.get(e.id);
-      w.model.symptoms = e.on;
-      // Show it now rather than at the end of the minute.
-      this.publish(w, w.model.assess(Math.max(0, this.closed)));
-    } else if (e.type === 'sample') {
-      const w = this.workers.get(e.id);
-      if (!w.bucket || w.bucket.m !== e.m) w.bucket = { m: e.m, values: {}, rr: [], n: 0 };
-      w.bucket.n++;
-      for (const [k, v] of Object.entries(e.values)) (w.bucket.values[k] ||= []).push(v);
-      if (e.rr) w.bucket.rr = w.bucket.rr.concat(e.rr).slice(-600);
-      w.seen = e.m;
-    }
-  }
-
-  // ---- validated input from the network ----
-
-  readings(body) {
-    const values = {};
-    for (const [wire, key] of Object.entries(FIELDS)) {
-      if (body[wire] == null) continue;
-      need(Number.isFinite(body[wire]), `${wire} must be a number`);
-      values[key] = body[wire];
-    }
-    return values;
-  }
-
-  addWorker(body) {
-    need(body && validId(body.worker_id), 'worker_id: 1-40 letters, digits, _ . -');
-    const profile = {};
-    const numbers = {
-      age: ['age', 15, 80], rest_hr: ['restHr', 35, 120],
-      base_rmssd: ['baseRmssd', 5, 250], hours_slept: ['hoursSlept', 0, 24],
-    };
-    const assumed = [];
-    for (const [wire, [key, lo, hi]] of Object.entries(numbers)) {
-      if (body[wire] == null) {
-        if (wire !== 'hours_slept') assumed.push(wire);
-        continue;
-      }
-      need(Number.isFinite(body[wire]) && body[wire] >= lo && body[wire] <= hi, `${wire} must be ${lo}-${hi}`);
-      profile[key] = body[wire];
-    }
-    if (body.hr_unreliable != null) {
-      need(typeof body.hr_unreliable === 'boolean', 'hr_unreliable must be true or false');
-      profile.hrUnreliable = body.hr_unreliable;
-    }
-    need(this.workers.has(body.worker_id) || this.workers.size < MAX_WORKERS, `no more than ${MAX_WORKERS} workers`);
-    // Unknown acclimatisation gets the stricter limit.
-    profile.acclimatized = body.acclimatized === true;
-    if (typeof body.acclimatized !== 'boolean') assumed.push('acclimatized');
-    this.record({
-      type: 'worker',
-      info: {
-        id: body.worker_id, profile, name: text(body.name, body.worker_id), zone: text(body.zone, '-'),
-        note: text(body.note, assumed.length ? `Defaults used: ${assumed.join(', ')}` : 'Registered'),
-      },
-    });
-  }
-
-  addSample(body) {
-    need(body && validId(body.worker_id), 'worker_id is required');
-    // Delayed data must not be presented as current.
-    if (body.time != null) {
-      const age = (this.clock() - Date.parse(body.time)) / 1000;
-      need(Number.isFinite(age) && age < 90 && age > -30, 'time is stale or invalid; only live readings are accepted');
-    }
-    const values = this.readings(body);
-    let rr;
-    if (body.rr_ms != null) {
-      need(Array.isArray(body.rr_ms) && body.rr_ms.length <= 600 && body.rr_ms.every(Number.isFinite),
-        'rr_ms must be an array of up to 600 numbers');
-      rr = body.rr_ms;
-    }
-    if (!this.workers.has(body.worker_id)) this.addWorker({ worker_id: body.worker_id });
-    const bucket = this.workers.get(body.worker_id).bucket;
-    need(!(bucket && bucket.m === this.minute() && bucket.n >= MAX_SAMPLES_PER_MIN),
-      `more than ${MAX_SAMPLES_PER_MIN} samples in one minute for this worker`);
-    this.record({ type: 'sample', id: body.worker_id, values, rr });
-  }
-
-  addEnv(body) {
-    need(body && typeof body.zone === 'string' && body.zone.trim(), 'zone is required');
-    const env = Object.fromEntries(Object.entries(this.readings(body)).filter(([k]) => ENV_KEYS.includes(k)));
-    need(Object.keys(env).length, 'send at least one temperature');
-    this.record({ type: 'env', zone: text(body.zone), env });
-  }
-
-  setSymptoms(body) {
-    need(body && this.workers.has(body.worker_id), 'unknown worker_id');
-    need(typeof body.on === 'boolean', 'on must be true or false');
-    this.record({ type: 'symptoms', id: body.worker_id, on: body.on, by: text(body.by, 'unnamed') });
-  }
-
-  acknowledge(body) {
-    need(body && this.alerts.items.some(a => a.id === body.id && a.ackBy == null), 'no open alert with that id');
-    this.record({ type: 'ack', id: body.id, by: text(body.by, 'unnamed') });
-  }
-
-  state(since = -1) {
-    this.advance();
-    const from = since < 0 ? this.closed - RECENT_MIN : since;
-    return {
-      startMs: this.startMs, now: this.minute(), closed: this.closed, horizonMin: CFG.horizonMin,
-      alerts: this.alerts.items,
-      problems: [...this.problems.values()],
-      limits: {
-        approvedBy: this.limits?.approvedBy ?? null, approvedOn: this.limits?.approvedOn ?? null,
-        values: { coreCritical: CFG.coreCritical, coreCaution: CFG.coreCaution, psiCritical: CFG.psiCritical },
-      },
-      workers: [...this.workers.values()].map(w => ({
-        id: w.id, name: w.name, zone: w.zone, note: w.note, symptoms: w.model.symptoms,
-        frames: w.frames.filter(f => f.t >= from),
-      })),
-    };
-  }
-
-  health() {
-    const behind = Math.max(0, this.minute() - 1 - this.closed);
-    return { ok: behind <= 2 && !this.problems.size, closedMinute: this.closed, behindMinutes: behind,
-      problems: this.problems.size };
-  }
-
-  history(id) {
-    need(this.workers.has(id), 'unknown worker_id');
-    this.advance();
-    return { frames: this.workers.get(id).frames };
-  }
-}
-
-function createServer(shift, auth, { audit = null, tls = null, failDelayMs = 500 } = {}) {
-  const accounts = typeof auth === 'string'
-    ? [{ name: null, role: 'admin', tokenHash: hashToken(auth) }] : auth;
+// source: a Site, or a single Shift. auth: one shared token, or a list of users.
+function createHandler(source, auth, { audit = null, hsts = false, failDelayMs = 500 } = {}) {
+  const site = source instanceof Site ? source : null;
+  const shift = () => (site ? site.shift : source);
+  const fixed = typeof auth === 'string' ? [{ name: null, role: 'admin', tokenHash: hashToken(auth) }] : auth;
   const identify = req => {
     const match = /^Bearer (.+)$/.exec(req.headers.authorization || '');
     if (!match) return null;
-    const got = Buffer.from(hashToken(match[1]));
-    const user = accounts.find(u => crypto.timingSafeEqual(got, Buffer.from(u.tokenHash)));
+    const got = Buffer.from(hashToken(match[1])), is = hash => Boolean(hash) && crypto.timingSafeEqual(got, Buffer.from(hash));
+    const user = [...fixed, ...(site?.data.accounts ?? [])].find(u => is(u.tokenHash) || is(u.nextHash));
     if (!user || (user.expires && Date.parse(user.expires) <= Date.now())) return null;
-    return user;
+    if (is(user.nextHash)) site.settle(user);
+    // The demo shows every side of Heat Watch: whoever opens it may look as someone else, with that person's rights.
+    const [as, worker] = (req.headers['x-heat-as'] ?? '').split(' ');
+    if (!site || site.keep || user.role !== 'admin' || !Object.hasOwn(ROLES, as) || (as === 'device') !== Boolean(worker)) return user;
+    if (worker) site.played = { id: worker, ms: Date.now() }; // the demo leaves this person's answers to them
+    return { ...user, role: as, ...(worker ? { workers: [worker] } : {}) };
   };
   // Refusals are logged at most once per address per 10 s so a faulty sensor cannot flood the log.
   const lastDenied = new Map();
@@ -391,16 +75,16 @@ function createServer(shift, auth, { audit = null, tls = null, failDelayMs = 500
   const send = (res, status, body, type = 'application/json', ready = false) => {
     res.statusCode = status;
     const headers = {
-      'Content-Type': `${type}; charset=utf-8`,
+      'Content-Type': /^(text|application\/(json|manifest))/.test(type) ? `${type}; charset=utf-8` : type,
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'",
-      ...(tls ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
+      'Content-Security-Policy': "default-src 'self'; frame-ancestors 'self'",
+      ...(hsts ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
     };
     for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
     let out = type === 'application/json' && !ready ? JSON.stringify(body) : body;
-    if (!ready && out.length > 2048 && /\bgzip\b/.test(res.req.headers['accept-encoding'] || '')) {
+    if (!ready && type !== 'image/png' && out.length > 2048 && /\bgzip\b/.test(res.req.headers['accept-encoding'] || '')) {
       out = zlib.gzipSync(out, { level: 4 });
       res.setHeader('Content-Encoding', 'gzip');
     }
@@ -409,15 +93,16 @@ function createServer(shift, auth, { audit = null, tls = null, failDelayMs = 500
   const cache = new Map();
   let cachedFor = '';
   const sendState = (req, res, since) => {
-    shift.advance();
-    const stamp = `${shift.version}:${shift.minute()}:${[...shift.problems.values()].join()}`;
+    const now = shift();
+    now.advance();
+    const stamp = `${now.startMs}:${now.version}:${now.minute()}:${[...now.problems.values()].join()}`;
     if (stamp !== cachedFor) {
       cache.clear();
       cachedFor = stamp;
     }
     let entry = cache.get(since);
     if (!entry) {
-      const json = JSON.stringify(shift.state(since));
+      const json = JSON.stringify({ ...now.state(since), site: site?.public() ?? null });
       entry = { json, gzip: json.length > 2048 ? zlib.gzipSync(json, { level: 1 }) : null };
       if (cache.size >= 50) cache.clear(); // odd "since" values cannot grow it without limit
       cache.set(since, entry);
@@ -443,21 +128,96 @@ function createServer(shift, auth, { audit = null, tls = null, failDelayMs = 500
     });
     req.on('error', reject);
   });
-  const POSTS = {
-    '/api/samples': 'addSample', '/api/workers': 'addWorker', '/api/env': 'addEnv',
-    '/api/symptoms': 'setSymptoms', '/api/ack': 'acknowledge',
+
+  // What a phone or sensor token may not do, beyond its role.
+  const checkDevice = (req, user, action, item) => {
+    if (user.role !== 'device') return;
+    if (user.workers || user.zones || OWN_ONLY.includes(action)) {
+      const own = action === 'env' ? user.zones?.includes(item?.zone) : user.workers?.includes(item?.worker_id);
+      if (!own) denied(req, user, `${action} for another worker or zone`);
+      need(own, 'this sensor token is not registered for that worker or zone');
+    }
+    if (action === 'symptoms') need(item.on === true, 'only a supervisor can withdraw a report');
+    if (action === 'duty' && item.on === false) {
+      need(maySignOff(shift().mine(item.worker_id)), 'your supervisor has to sign you off, because of your last readings');
+    }
   };
 
-  const handle = async (req, res) => {
+  const act = async (req, user, action, body, wantsMine) => {
+    const method = POSTS[action];
+    const target = site && typeof site[method] === 'function' ? site : shift();
+    need(typeof target[method] === 'function', 'not available on this server');
+    let items = Array.isArray(body) ? body : [body];
+    // A signed-in person is recorded under their own name, whatever the request says.
+    if (user.name) items = items.map(item => (item && typeof item === 'object' ? { ...item, by: user.name } : item));
+    const errors = [], results = [];
+    let result;
+    for (const [index, item] of items.entries()) {
+      try {
+        checkDevice(req, user, action, item);
+        result = results[index] = await target[method](item, user);
+        // What people did, not the sensor stream.
+        const { push, ...rest } = item ?? {}; // its address works like a password
+        if (action !== 'samples' && !(action === 'env' && !item.manual)) note(req, user, action, push ? { ...rest, push: '(an address)' } : item);
+      } catch (e) {
+        if (!(e instanceof BadRequest)) throw e;
+        errors.push({ index, error: e.message });
+      }
+    }
+    const out = { accepted: items.length - errors.length, errors };
+    if (!Array.isArray(body) && result !== undefined) out.result = result;
+    if (Array.isArray(body) && results.some(r => r !== undefined)) out.results = items.map((_, i) => results[i] ?? null);
+    // A phone asks to hear back what it must show. Other devices of one worker do not count as a phone.
+    const own = wantsMine && user.role === 'device' && user.workers?.length === 1 ? user.workers[0] : null;
+    if (own && shift().workers.has(own)) out.mine = shift().phone(own);
+    return out;
+  };
+
+  const look = async (action, url, user) => {
+    const who = url.searchParams.get('worker');
+    if (action === 'history') return shift().history(who);
+    if (action === 'mine' || action === 'see') { // see: a supervisor looks at what somebody's phone shows
+      need(action === 'see' || user.workers?.length === 1, 'this token is not tied to one worker');
+      const mine = action === 'mine' ? shift().phone(user.workers[0]) : shift().mine(who);
+      return { ...mine, site: site?.data.name ?? '', emergency: site?.data.emergency ?? '',
+        retainDays: site?.data.retainDays ?? null, privacy: site?.data.privacy ?? '', workmates: shift().workmates, push: Boolean(site?.data.push),
+        medical: [...fixed, ...(site?.data.accounts ?? [])].some(u => u.role === 'medical'), consentAt: user.consentAt ?? null,
+        languages: Object.keys(site?.data.languages ?? {}) };
+    }
+    need(site, 'not available on this server');
+    if (action === 'trends') {
+      const days = Number(url.searchParams.get('days') ?? 30);
+      need(Number.isInteger(days) && days >= 1 && days <= 730, 'days must be 1-730');
+      return site.past.trends(days);
+    }
+    if (action === 'records') {
+      const at = url.searchParams.get('shift');
+      return !who ? site.past.people() : at ? site.minutes(at, who) : site.past.person(who);
+    }
+    if (action === 'setup') return site.setup(user);
+    if (action === 'words') return { words: site.words(url.searchParams.get('language')) };
+    const id = url.searchParams.get('id');
+    if (id && url.searchParams.has('readings')) return { rows: site.readings(id) };
+    return id ? site.report(id) : site.shifts();
+  };
+
+  return async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
+      const page = req.method === 'GET' && /^\/guide\/([a-z]+)\.(html|css)$/.exec(url.pathname);
+      if (page && (page[1] === 'style') === (page[2] === 'css') && guide(page[1])) return send(res, 200, guide(page[1]), `text/${page[2]}`);
       if (req.method === 'GET' && Object.hasOwn(STATIC, url.pathname)) {
         const [file, type] = STATIC[url.pathname];
         return send(res, 200, fs.readFileSync(path.join(__dirname, file)), type);
       }
+      // What phones are told to trust, once. Not a secret.
+      if (req.method === 'GET' && url.pathname === '/heat-watch.crt' && site?.network?.root()) {
+        res.setHeader('Content-Disposition', 'attachment; filename="Heat Watch.crt"');
+        return send(res, 200, site.network.root(), 'application/x-x509-ca-cert', true);
+      }
       // For uptime monitoring. No token, and nothing about any worker.
       if (req.method === 'GET' && url.pathname === '/healthz') {
-        const health = shift.health();
+        const health = shift().health();
         return send(res, health.ok ? 200 : 503, health);
       }
       if (!url.pathname.startsWith('/api/')) return send(res, 404, { error: 'not found' });
@@ -468,46 +228,27 @@ function createServer(shift, auth, { audit = null, tls = null, failDelayMs = 500
         return send(res, 401, { error: 'missing, wrong or expired token' });
       }
       const action = url.pathname.slice('/api/'.length);
-      const known = ROLES.admin.includes(action);
-      if (known && !ROLES[user.role].includes(action)) {
+      if (KNOWN.has(action) && !ROLES[user.role].includes(action)) {
         denied(req, user, url.pathname);
         return send(res, 403, { error: `the ${user.role} role may not do this` });
       }
-      if (req.method === 'GET' && url.pathname === '/api/me') {
+      if (req.method === 'GET' && action === 'me') {
         note(req, user, 'sign-in', null);
-        return send(res, 200, { name: user.name, role: user.role, expires: user.expires ?? null });
+        return send(res, 200, { name: user.name, role: user.role, expires: user.expires ?? null, demo: site?.keep === false || undefined });
       }
-      if (req.method === 'GET' && url.pathname === '/api/history') {
-        return send(res, 200, shift.history(url.searchParams.get('worker')));
-      }
-      if (req.method === 'GET' && url.pathname === '/api/state') {
+      if (req.method === 'GET' && action === 'state') {
         const since = Number(url.searchParams.get('since') ?? -1);
         return sendState(req, res, Number.isFinite(since) ? since : -1);
       }
-      if (req.method === 'POST' && Object.hasOwn(POSTS, url.pathname)) {
-        const body = await readJson(req);
-        let items = Array.isArray(body) ? body : [body];
-        // A signed-in person is recorded under their own name, whatever the request says.
-        if (user.name) items = items.map(item => (item && typeof item === 'object' ? { ...item, by: user.name } : item));
-        const errors = [];
-        items.forEach((item, index) => {
-          try {
-            // A sensor token tied to workers or zones cannot speak for anyone else.
-            if (user.workers || user.zones) {
-              const own = action === 'samples' ? user.workers?.includes(item?.worker_id)
-                : action === 'env' && user.zones?.includes(item?.zone);
-              if (!own) denied(req, user, `${url.pathname} for another worker or zone`);
-              need(own, 'this sensor token is not registered for that worker or zone');
-            }
-            shift[POSTS[url.pathname]](item);
-            // What people did, not the sensor stream.
-            if (['symptoms', 'ack', 'workers'].includes(action)) note(req, user, action, item);
-          } catch (e) {
-            if (!(e instanceof BadRequest)) throw e;
-            errors.push({ index, error: e.message });
-          }
-        });
-        return send(res, errors.length ? 400 : 200, { accepted: items.length - errors.length, errors });
+      if (req.method === 'GET' && GETS.includes(action)) {
+        const found = await look(action, url, user);
+        if (action === 'records') note(req, user, 'record', { worker: url.searchParams.get('worker'), shift: url.searchParams.get('shift') }); // who looked at whose
+        else if (action === 'shifts' && found.rows) note(req, user, 'readings', { shift: url.searchParams.get('id') }); // health data leaves the program
+        return send(res, 200, found);
+      }
+      if (req.method === 'POST' && Object.hasOwn(POSTS, action)) {
+        const out = await act(req, user, action, await readJson(req), url.searchParams.has('mine'));
+        return send(res, out.errors.length ? 400 : 200, out);
       }
       return send(res, 404, { error: 'not found' });
     } catch (e) {
@@ -516,31 +257,11 @@ function createServer(shift, auth, { audit = null, tls = null, failDelayMs = 500
       return send(res, 500, { error: 'server error' });
     }
   };
-  return tls ? https.createServer(tls, handle) : http.createServer(handle);
 }
 
-// Feed the simulated crew through the same path real data would take.
-function startDemo(shift) {
-  const crew = simulate();
-  crew.forEach(w => shift.addWorker({
-    worker_id: w.id, name: w.name, zone: w.zone, note: w.note, age: w.profile.age,
-    acclimatized: w.profile.acclimatized, rest_hr: w.profile.restHr,
-    base_rmssd: w.profile.baseRmssd, hours_slept: w.profile.hoursSlept,
-  }));
-  let sent = -1;
-  return setInterval(() => {
-    const now = shift.minute();
-    while (sent < now && sent < crew[0].samples.length - 1) {
-      sent++;
-      for (const w of crew) {
-        const s = w.samples[sent];
-        if (s.hr == null) continue; // dropped-out wearable
-        const body = { worker_id: w.id, rr_ms: s.rr };
-        for (const [wire, key] of Object.entries(FIELDS)) if (s[key] != null) body[wire] = s[key];
-        shift.addSample(body);
-      }
-    }
-  }, 200);
+function createServer(source, auth, { tls = null, ...options } = {}) {
+  const handler = createHandler(source, auth, { ...options, hsts: Boolean(tls) });
+  return tls ? https.createServer(tls, handler) : http.createServer(handler);
 }
 
 function main(argv) {
@@ -551,93 +272,117 @@ function main(argv) {
   };
   if (flag('help')) {
     console.log(`Options:
-  --port N        default 8080
+  --port N        default 8080, or the next free one
   --host ADDR     default 127.0.0.1 (this computer only)
-  --roster FILE   JSON array of workers (see examples/roster.json)
-  --new-shift     archive the current journal and start again
-  --demo          simulated crew, 1 shift minute per second, separate journal
+  --phone-port N  default 8443, used once phones are switched on in Set up
+  --phone-host ADDR   default 0.0.0.0 (every network this computer is on)
+  --phone-cert FILE --phone-key FILE   a certificate of your own for phones (PEM files), instead of the one made here
+  --roster FILE   JSON array of workers to add or update (see examples/roster.json)
+  --new-shift     close the current shift and start again
+  --demo          simulated crew, 1 shift minute per second, nothing kept
   --speed N       clock multiplier for testing a new shift (default 1)
-  --data DIR      journal folder (default ./data)
-  --users FILE    named users with roles (create with scripts/add-user.js)
+  --data DIR      data folder (default ./data; the demo keeps nothing)
+  --users FILE    named users with roles instead of the shared token (create with scripts/add-user.js)
   --cert FILE --key FILE   serve HTTPS (PEM files)
-  --retain-days N delete archived shift journals older than N days
-  --mirror DIR    keep a second copy of the shift journal in another folder or disk
+  --mirror DIR    keep a second copy of everything in another folder or disk (also in Set up)
+  --retain-days N delete closed shifts older than N days (also in Set up)
   --thresholds FILE  approved, stricter thresholds (see examples/thresholds.example.json)
 Environment: HEAT_TOKEN sets the shared access token, 16+ characters (otherwise one is generated).
-             HEAT_JOURNAL_KEY (16+ characters) encrypts journals and keys the audit log.`);
+             HEAT_JOURNAL_KEY (16+ characters) encrypts shifts, reports and the crew list, and keys the audit log.`);
     return;
   }
   const demo = flag('demo');
-  const dir = option('data', path.join(__dirname, 'data'));
+  // The demo runs beside the real thing, also from a folder nobody may write in.
+  const dir = option('data', demo ? path.join(os.tmpdir(), 'heat-watch-demo') : path.join(__dirname, 'data'));
   fs.mkdirSync(dir, { recursive: true });
   const release = ops.lock(dir);
-  process.on('exit', release);
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0));
-  const journal = path.join(dir, demo ? 'demo.jsonl' : 'shift.jsonl');
-  if ((demo || flag('new-shift')) && fs.existsSync(journal)) {
-    if (demo) fs.rmSync(journal);
-    else fs.renameSync(journal, path.join(dir, `shift-${Date.now()}.jsonl`));
-  }
+  let site = null;
+  process.on('exit', () => {
+    if (site?.saving) site.flush();
+    release();
+  });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(0));
+  if (process.send) process.on('disconnect', () => process.exit(0)); // the program keeping this one running has gone
+  const name = demo ? 'demo' : 'shift';
+  const journal = path.join(dir, `${name}.jsonl`);
+  if (demo) fs.rmSync(journal, { force: true });
   const speed = Number(option('speed', demo ? 60 : 1));
   if (!(speed > 0)) throw new Error('--speed must be a positive number');
-  const retain = option('retain-days');
-  if (retain !== undefined) {
-    if (!(Number(retain) > 0)) throw new Error('--retain-days must be a positive number');
-    const folders = [dir, option('mirror')].filter(f => f && fs.existsSync(f));
-    for (const [folder, name] of folders.flatMap(f => fs.readdirSync(f).map(n => [f, n]))) {
-      const archived = /^shift-(\d{13})\.jsonl$/.exec(name);
-      if (archived && Date.now() - Number(archived[1]) > Number(retain) * 86400000) {
-        fs.rmSync(path.join(folder, name));
-        console.log(`Deleted expired journal ${name}`);
-      }
-    }
-  }
   const secret = process.env.HEAT_JOURNAL_KEY || null;
   const thresholds = option('thresholds');
   const limits = thresholds ? ops.checkLimits(JSON.parse(fs.readFileSync(thresholds, 'utf8')), CFG) : null;
   if (limits) Object.assign(CFG, limits.values);
-  const mirrorDir = option('mirror');
-  let mirror = null;
+  const mirrorDir = option('mirror', null);
   if (mirrorDir) {
     if (path.resolve(mirrorDir) === path.resolve(dir)) throw new Error('--mirror must be a different folder from --data.');
     fs.mkdirSync(mirrorDir, { recursive: true });
-    mirror = path.join(mirrorDir, path.basename(journal));
-    // Never overwrite the previous shift's backup with a new one.
-    if (flag('new-shift') && fs.existsSync(mirror)) fs.renameSync(mirror, path.join(mirrorDir, `shift-${Date.now()}.jsonl`));
-    if (!fs.existsSync(journal) && fs.existsSync(mirror) && !demo && !flag('new-shift')) {
-      throw new Error(`No journal in ${dir} but a backup exists: copy ${mirror} back, or use --new-shift.`);
+    if (!fs.existsSync(journal) && fs.existsSync(path.join(mirrorDir, 'shift.jsonl')) && !demo && !flag('new-shift')) {
+      throw new Error(`No shift in ${dir} but a backup exists: copy the files from ${mirrorDir} back, or use --new-shift.`);
     }
   }
-  const shift = new Shift({ journal, speed, key: demo ? null : secret, mirror, limits });
-  console.log(limits ? `Thresholds approved by ${limits.approvedBy} on ${limits.approvedOn}.`
-    : 'Built-in thresholds: NOT medically approved.');
-  const roster = option('roster');
-  if (roster) JSON.parse(fs.readFileSync(roster, 'utf8')).forEach(w => shift.addWorker(w));
-  if (demo) startDemo(shift);
-  setInterval(() => shift.advance(), 250);
-
+  const retain = option('retain-days');
+  if (retain !== undefined && !(Number.isInteger(Number(retain)) && Number(retain) >= 1)) throw new Error('--retain-days must be a whole number of days');
   const usersFile = option('users');
   if (!usersFile && !demo && process.env.HEAT_TOKEN && process.env.HEAT_TOKEN.length < 16) {
     throw new Error('HEAT_TOKEN must be at least 16 characters.');
   }
-  const token = process.env.HEAT_TOKEN || crypto.randomBytes(18).toString('base64url');
-  const cert = option('cert'), certKey = option('key');
+  const cert = option('cert'), certKey = option('key'), phoneCert = option('phone-cert'), phoneKey = option('phone-key');
   if (Boolean(cert) !== Boolean(certKey)) throw new Error('--cert and --key must be given together.');
+  if (Boolean(phoneCert) !== Boolean(phoneKey)) throw new Error('--phone-cert and --phone-key must be given together.');
   const tls = cert ? { cert: fs.readFileSync(cert), key: fs.readFileSync(certKey), minVersion: 'TLSv1.2' } : null;
-  const host = option('host', '127.0.0.1');
+
+  site = new Site({ dir, name, keep: !demo, mirrorDir, passphrase: demo ? null : secret, speed, limits, closeNow: flag('new-shift') });
+  if (retain !== undefined) site.data.retainDays = Number(retain);
+  site.prune().forEach(file => console.log(`Deleted ${file}, older than ${site.data.retainDays} days`));
+  console.log(limits ? `Thresholds approved by ${limits.approvedBy} on ${limits.approvedOn}.`
+    : 'Built-in thresholds: NOT medically approved.');
+  const roster = option('roster');
+  if (roster) JSON.parse(fs.readFileSync(roster, 'utf8')).forEach(w => site.addWorker(w));
+  if (demo) {
+    startDemo(site, { skip: 100 }); // something happens within the first minutes
+    if (option('speed') === undefined) startPast(site); // another speed is for testing
+  }
+  setInterval(() => site.tick(), 250);
+  setInterval(() => site.lookAfter(), 600000);
+  site.about = { version: require('./package.json').version, service: Boolean(process.env.HEAT_SERVICE) };
+
+  const token = process.env.HEAT_TOKEN || crypto.randomBytes(18).toString('base64url');
+  const auth = usersFile ? loadUsers(usersFile) : token;
   const audit = new secure.Audit(path.join(dir, 'audit.jsonl'), secret);
-  const server = createServer(shift, usersFile ? loadUsers(usersFile) : token, { audit, tls });
-  server.listen(Number(option('port', 8080)), host, () => {
+  const host = option('host', '127.0.0.1');
+  const server = createServer(site, auth, { audit, tls });
+  let port = Number(option('port', 8080));
+  server.on('error', e => {
+    if (e.code === 'EADDRINUSE' && option('port') === undefined && port < 8090) return server.listen(++port, host);
+    console.error(e.code === 'EADDRINUSE' ? `Port ${e.port} is already used by another program. Close it, or add --port 8081.` : e.message);
+    process.exit(1);
+  });
+  server.listen(port, host, async () => {
     const shown = host === '0.0.0.0' ? '127.0.0.1' : host;
-    const address = `${tls ? 'https' : 'http'}://${shown}:${server.address().port}/`;
-    console.log(usersFile ? `Dashboard: ${address} (sign in with your own token)` : `Dashboard: ${address}#token=${token}`);
+    const address = `${tls ? 'https' : 'http'}://${shown}:${server.address().port}`;
+    if (!demo) {
+      site.network = new Network({ dir, handler: createHandler(site, auth, { audit }),
+        port: Number(option('phone-port', 8443)), host: option('phone-host', '0.0.0.0'), own: phoneCert && { cert: phoneCert, key: phoneKey },
+        about: () => ({ label: site.data.name, name: site.data.host, mirrorDir: site.mirrorDir, passphrase: site.passphrase }) });
+      site.bases = () => {
+        const { on, port, addresses, name } = site.network.status();
+        return [...(on ? [name, ...addresses].filter(Boolean).map(at => ({ label: `Phones and computers on this network (${at})`, url: `https://${at}:${port}` })) : []),
+          { label: 'This computer only', url: address }];
+      };
+      if (site.data.phones) {
+        await site.network.set(true).catch(e => site.shift.problems.set('phones', `Phones cannot connect (${e.code || e.message}).`));
+      }
+    }
+    const link = usersFile ? `${address}/` : `${address}/#token=${encodeURIComponent(token)}`;
+    if (!process.send) console.log(usersFile ? `Dashboard: ${link} (sign in with your own token)` : `Dashboard: ${link}`);
     if (!tls && host !== '127.0.0.1' && host !== 'localhost') {
       console.log('WARNING: plain HTTP on a network exposes biometrics and the token. Use --cert and --key.');
     }
+    process.send?.({ link, address });
   });
 }
 
-module.exports = { Shift, createServer, hashToken, loadUsers };
+module.exports = { Shift, Site, createServer, createHandler, hashToken, loadUsers, startDemo };
 if (require.main === module) {
   try {
     main(process.argv.slice(2));

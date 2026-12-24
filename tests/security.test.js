@@ -54,13 +54,25 @@ test('audit log shows edits and removals, and survives a restart', () => {
   const again = new Audit(file, PASS);
   again.add({ action: 'b' });
   again.add({ action: 'c' });
-  assert.deepStrictEqual(verifyAudit(file, PASS), { entries: 3, brokenAt: null });
+  assert.deepStrictEqual(verifyAudit(file, PASS), { entries: 3, brokenAt: null, unkeyed: 0 });
   assert.strictEqual(verifyAudit(file, 'wrong').brokenAt, 1);
   const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
   fs.writeFileSync(file, [lines[0], lines[1].replace('"b"', '"x"'), lines[2]].join('\n'));
   assert.strictEqual(verifyAudit(file, PASS).brokenAt, 2);
   fs.writeFileSync(file, [lines[0], lines[2]].join('\n'));
   assert.strictEqual(verifyAudit(file, PASS).brokenAt, 2);
+});
+
+test('audit entries from before the key was set are told apart, not called broken', () => {
+  const file = tmp('audit.jsonl');
+  new Audit(file).add({ action: 'a' });
+  new Audit(file).add({ action: 'b' });
+  new Audit(file, PASS).add({ action: 'c' });
+  assert.deepStrictEqual(verifyAudit(file, PASS), { entries: 3, brokenAt: null, unkeyed: 2 });
+  const forged = tmp('audit.jsonl'); // someone without the key cannot add to the keyed part
+  fs.copyFileSync(file, forged);
+  new Audit(forged).add({ action: 'd' });
+  assert.strictEqual(verifyAudit(forged, PASS).brokenAt, 4);
 });
 
 test('expired tokens are refused; actions and refusals are audited', async t => {
@@ -97,7 +109,7 @@ test('past minutes are trimmed and a first load carries only recent ones', () =>
   const frames = shift.state(-1).workers[0].frames;
   assert.strictEqual(frames[0].t, shift.closed - 100);
   assert.strictEqual(frames[0].drivers, undefined);
-  assert.ok(frames.at(-1).drivers.length && frames.at(-1).forecast.path.length);
+  assert.ok(frames.at(-1).drivers.length);
   assert.strictEqual(shift.history('A').frames.length, 200);
 });
 

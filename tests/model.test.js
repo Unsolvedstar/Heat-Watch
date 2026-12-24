@@ -10,6 +10,20 @@ const feed = (model, minutes, sample, from = 0) => {
   return out;
 };
 
+test('a page opened again goes on from the minutes it had, but not from the shift before', () => {
+  const profile = { age: 30, restHr: 60 };
+  const rows = Array.from({ length: 90 }, (_, t) => ({ t, hr: 150, skin: 36 }));
+  const whole = new M.Profiler(profile);
+  rows.forEach(r => whole.push(r));
+  assert.strictEqual(M.Profiler.resume(profile, rows, 95).core.ct, whole.core.ct);
+  assert.ok(whole.core.ct > 38, 'worth keeping');
+  assert.strictEqual(M.Profiler.resume(profile, rows, 89 + 360).t, null, 'six hours later it is a new shift');
+  const later = rows.map(r => ({ ...r, t: r.t + 1000 }));
+  assert.strictEqual(M.Profiler.resume(profile, [...rows, ...later], 1095).history.length, 90);
+  assert.strictEqual(M.Profiler.resume(profile, [...rows, ...rows.slice(0, 5)], 95).history.length, 90, 'out of order minutes are left out');
+  assert.strictEqual(M.Profiler.resume(profile, [], 5).t, null);
+});
+
 test('underground WBGT and NIOSH limits', () => {
   close(M.wbgtUnderground(28, 34), 29.8, 1e-9);
   close(M.wbgtLimit(300, true), 28.2, 0.1);
@@ -43,10 +57,45 @@ test('rest in cool air stays normal; hard work in heat escalates', () => {
   assert.strictEqual(hot.level, 'critical');
 });
 
-test('forecast warns before the threshold is crossed', () => {
-  const f = M.forecastCore(38.2, 0.02, 30);
-  assert.ok(f.minutesToCritical > 0 && f.minutesToCritical <= 30);
-  assert.strictEqual(M.forecastCore(37.2, -0.01, 30).minutesToCritical, null);
+test('the risk rises with core temperature, effort and skin, and warns before the action level', () => {
+  const risk = (...a) => M.heatRisk(...a).percent;
+  assert.ok(risk(38.2, 0.6, 36) > risk(37.8, 0.6, 36));
+  assert.ok(risk(38.2, 0.8, 36) > risk(38.2, 0.6, 36));
+  assert.ok(risk(38.2, 0.6, 37) > risk(38.2, 0.6, 35.5));
+  const p = new M.Profiler();
+  let f, t = 0;
+  do f = p.push({ t, hr: 155, skin: 36.5 }); while (f.level !== 'high' && f.level !== 'critical' && ++t < 200);
+  assert.ok(f.ct < M.CFG.coreCritical, `first warning at an estimated ${f.ct} °C`);
+});
+
+test('a loose skin sensor cannot hide the risk', () => {
+  const without = M.heatRisk(38.4, 0.8, null).percent;
+  assert.ok(M.heatRisk(38.4, 0.8, 25).percent >= Math.floor(M.CFG.risk.skinTrust * without));
+  assert.strictEqual(M.heatRisk(38.4, 0.8, 25).drivers.find(d => d.key === 'skin').share, null, 'and is shown as not used');
+});
+
+test('a strap put on in the middle of work catches up; one put on at rest does not jump', () => {
+  const after = (hr, minutes) => feed(new M.Profiler({ restHr: 70 }), minutes, { hr }).ct;
+  const worked = feed(new M.Profiler({ restHr: 70 }), 120, { hr: 140 }).ct;
+  assert.ok(worked - after(140, 15) < 0.35, 'within 15 min');
+  close(after(75, 1), 37.1, 0.1);
+});
+
+test('after a long gap the estimate follows the new heart rate faster', () => {
+  const worked = () => { const p = new M.Profiler(); feed(p, 60, { hr: 90 }); return p; };
+  const gap = worked().push({ t: 100, hr: 150 }).ct - worked().push({ t: 60, hr: 150 }).ct;
+  assert.ok(gap > 0.1, String(gap));
+});
+
+test('a low resting heart rate raises the estimate, a high one lowers it', () => {
+  const at = restHr => feed(new M.Profiler({ restHr }), 90, { hr: 130 }).ct;
+  assert.ok(at(50) > at(70) && at(70) > at(90));
+});
+
+test('WBGT from a whirling hygrometer, and none from half a reading', () => {
+  close(M.wbgtFromWetDry(28, 34), 29.98, 0.01);
+  close(new M.Profiler().push({ t: 0, hr: 80, wb: 28, db: 34 }).wbgt, 29.98, 0.01);
+  assert.strictEqual(new M.Profiler().push({ t: 0, hr: 80, wb: 28 }).wbgt, null);
 });
 
 test('lost heart rate is never reported as safe', () => {
@@ -54,7 +103,7 @@ test('lost heart rate is never reported as safe', () => {
   feed(p, 30, { hr: 75, rmssd: 40, skin: 33, wbgt: 22 });
   const after = p.assess(40);
   assert.strictEqual(after.level, 'nodata');
-  assert.strictEqual(after.score, null);
+  assert.strictEqual(after.risk, null);
   assert.strictEqual(new M.Profiler().push({ t: 0, hr: 0 }).level, 'nodata');
 });
 
@@ -111,7 +160,18 @@ test('simulated crew produces the intended spread', () => {
       if (order.indexOf(final[w.id].level) > order.indexOf(peak[w.id])) peak[w.id] = final[w.id].level;
     }
   }
-  assert.strictEqual(peak['W-101'], 'critical');
-  assert.strictEqual(peak['W-103'], 'normal');
+  assert.deepStrictEqual(peak, { 'W-101': 'critical', 'W-102': 'high', 'W-103': 'normal', 'W-104': 'high', 'W-105': 'high', 'W-106': 'caution' });
   assert.strictEqual(final['W-106'].level, 'nodata');
+  assert.ok(order.indexOf(final['W-104'].level) < 3, 'recovers after the cooling break');
+});
+
+test('a CSV file is read whichever way a spreadsheet saved it', () => {
+  const expected = D.parseCsv('worker_id,zone,minute,hr_bpm,skin_temp_c,rr_ms\nA,"Level 9, east",0,90,36.5,"800;810"\nA,x,1,,,');
+  assert.deepStrictEqual([expected[0].zone, expected[0].samples], ['Level 9, east', [{ t: 0, hr: 90, skin: 36.5, rr: [800, 810] }, { t: 1 }]]);
+  for (const text of [
+    '\ufeffworker_id;zone;minute;hr_bpm;skin_temp_c;rr_ms\r\nA;Level 9, east;0;90;36,5;"800;810"\r\nA;x;1;;;\r\n;;;;;\r\n',
+    'worker_id\tzone\tminute\thr_bpm\tskin_temp_c\trr_ms\nA\t"Level 9, east"\t0\t90\t36,5\t800;810\nA\tx\t1\t\t\t',
+    '"worker_id","zone","minute","hr_bpm","skin_temp_c","rr_ms"\n"A","Level 9, east","0","90","36.5","800;810"\n"A","x","1","","",""\n',
+  ]) assert.deepStrictEqual(D.parseCsv(text), expected);
+  assert.strictEqual(D.parseCsv('worker_id,zone,minute,hr_bpm\nA,"the ""old"" stope",0,80')[0].zone, 'the "old" stope');
 });
