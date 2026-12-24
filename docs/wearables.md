@@ -21,7 +21,7 @@ Without movement a phone cannot notice that its owner has stopped moving. The da
 **Heat is a problem for ordinary phones.** Apple says iPhones are
 [designed for places up to 35 °C](https://support.apple.com/118431), and above that the screen may dim or go
 black. Samsung gives [the same range](https://www.samsung.com/africa_en/support/galaxy-battery/care-and-maintenance/)
-and warns of unexpected shutdowns. A mine counts as abnormally hot above 37 °C, so an ordinary phone may fail
+and warns of unexpected shutdowns. A place in a mine counts as abnormally hot from 37 °C, so an ordinary phone may fail
 exactly where it is needed.
 
 **For underground work, look at the i.safe IS540.M1.** It is an Android phone made for mines.

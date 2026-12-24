@@ -1,7 +1,7 @@
 // Rendering pieces: small DOM helpers, levels, the lists of people and places, gauges and line charts.
 (function (root) {
   'use strict';
-  const { CFG, WORK, saEnvironment, wbgtOf, workMinutesIn, kitLoad } = root.HeatModel;
+  const { CFG, WORK, saEnvironment, worstPlace, wbgtOf, workMinutesIn, kitLoad } = root.HeatModel;
   const { lamp } = root.HeatIcons;
 
   const LEVEL = {
@@ -84,7 +84,8 @@
   // ---- places ----
 
   const BAND = { abnormal: 'Abnormally hot', hot: 'Hot', monitor: 'Warm: keep measuring', below: 'Not hot' };
-  const BAND_ORDER = ['below', 'monitor', 'hot', 'abnormal'];
+  // by: what decides when it is not the wet bulb, which is shown next to it.
+  const bandName = ({ band, by }) => BAND[band] + (by ? ` (${by})` : '');
   const LAMPS = 12; // in one place
   const WORKS = { light: 'Light work', moderate: 'Moderate work', heavy: 'Heavy work', very: 'Very heavy work' };
 
@@ -114,11 +115,10 @@
     return [...zones].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([zone, here]) => {
       const typed = readings[zone], usable = typed && !typed.old ? typed.env : null;
       return { zone, here, typed, wet: highest([...here.map(e => e.frame.wb), usable?.wb]), wbgt: highest([...here.map(e => e.frame.wbgt), usable && wbgtOf(usable)]),
-        band: [...here.map(e => e.frame.saBand), usable && saEnvironment(usable.wb, usable.db, usable.tg)].filter(Boolean)
-          .sort((a, b) => BAND_ORDER.indexOf(b) - BAND_ORDER.indexOf(a))[0] };
+        ...worstPlace([...here.map(e => ({ band: e.frame.saBand, by: e.frame.saBy })), usable && saEnvironment(usable)]) };
     });
   }
-  const bandText = ({ band, typed }) => (band ? BAND[band] : typed?.old ? 'Reading too old' : 'Not measured');
+  const bandText = p => (p.band ? bandName(p) : p.typed?.old ? 'Reading too old' : 'Not measured');
   const arch = wet => el('span', { class: 'arch' }, el('b', {}, wet == null ? '–' : fmt(wet)), el('small', {}, '°C'));
 
   // work: place -> kind of work. bad: places where several people are in trouble at once. onReading null hides the button.
@@ -333,5 +333,5 @@
     if (focused) container.querySelector(`[data-chart="${focused}"] .plot`)?.focus({ preventScroll: true });
   }
 
-  root.HeatViews = { LEVEL, BAND, WORKS, urgency, byUrgency, fmt, span, day, clock, el, svgEl, badge, setLamp, keyedList, people, kitOf, placesOf, places, glance, placeCards, arch, tile, chartWidth, levelStrip, chart, replaceCharts };
+  root.HeatViews = { LEVEL, bandName, WORKS, urgency, byUrgency, fmt, span, day, clock, el, svgEl, badge, setLamp, keyedList, people, kitOf, placesOf, places, glance, placeCards, arch, tile, chartWidth, levelStrip, chart, replaceCharts };
 })(this);

@@ -236,8 +236,8 @@ on it as that worker's phone from then on, so it has to show all of these:
     in for a body weight nobody gave (60 kg for a woman, 70 for a man, 60 if not known).
 14. **Who may be given the work** comes from the SA guideline's own table of body dimensions, and changes no level: body mass under
     45 kg, or BMI over 35 or under 15, means not fit for work in heat; 45 to 55 kg means no strenuous work, which is work over 160 W
-    for each square metre of skin (Du Bois from weight and height, or a standard 1.8 m² when they are not known); BMI 30 to 35, or
-    under 20, needs a doctor; and from 50 years at strenuous work the guideline asks for a special medical assessment. A tick for
+    for each square metre of skin (Du Bois from weight and height, or a standard 1.8 m² when they are not known); under 50 kg, BMI
+    30 to 35, or under 20, needs a doctor; and from 50 years at strenuous work the guideline asks for a special medical assessment. A tick for
     "a doctor has limited their work in heat" raises the level to Caution and never records why.
     [Why](validation-results.md#women-and-men-age-and-body-size).
 
@@ -248,19 +248,19 @@ on it as that worker's phone from then on, so it has to show all of these:
 | Heat load (WBGT) limits by work rate and acclimatisation | NIOSH 2016-106 | Matches |
 | WBGT without sun: 0.7 natural wet bulb + 0.3 globe | OSHA Technical Manual III.4 | Matches |
 | WBGT from a whirling hygrometer: 0.67 wet + 0.33 dry bulb | Bernard's method, equation 8 in [Lemke & Kjellstrom 2012](https://www.jniosh.johas.go.jp/en/indu_hel/doc/IH_50_4_267.pdf) | Matches; assumes walking pace and no hot surfaces |
-| Underground bands: wet bulb 27.5 to 32.5 °C hot; above 32.5, or dry bulb above 37, abnormally hot | SA DMR guideline, GN R146 (2016) | Matches; confirm it is still current |
+| A place is hot from wet bulb 27.5, dry bulb or globe 32, or WBGT 30 °C, and abnormally hot from wet bulb 32.5, dry bulb or globe 37, or WBGT 34 °C. The worst one counts | SA DMRE guideline, [notice 1754 of 2022](https://www.gov.za/sites/default/files/gcis_document/202202/45903gon1754.pdf), table 1. It replaced GN R146 of 2016 on 1 May 2022 | Matches. The table has a dry bulb or globe of 32 to 37 °C both under B (hot) and under C, the class below it: taken as hot. Its definition of a hot environment starts at 32.5 °C for these two, its table at 32. It means the WBGT of an hour; Heat Watch takes the last five minutes, to notice rising heat sooner |
 | Heart rate above 180 minus age | NIOSH 2016-106 | Matches; the 5 minutes are ours |
 | Time in the heat for new people: 20, 40, 60, 80%; after a week or more away 50, 60, 80% | [NIOSH](https://www.cdc.gov/niosh/heat-stress/recommendations/acclimatization.html) | Matches |
 | A day counts after two hours in the heat | [US Army guide](https://webarchive.library.unt.edu/web/20130214204845/http:/www.usariem.army.mil/Pages/download/Heat_Acclimation_Guide_2011.pdf), 2011 | "About two hours"; other sources say 100 minutes |
-| Reminder to drink every 30 minutes | SA DMR guideline, GN R146 (2016): at least 2 x 250 to 300 ml an hour, and thirst is not enough | Matches |
+| Reminder to drink every 30 minutes | SA DMRE guideline 2022, annexures 8 and 10: at least 2 x 250 to 300 ml an hour, and thirst is not enough | Matches |
 | Physiological Strain Index, fed the *estimated* core temperature | Moran et al. 1998, quoted by Alele et al. 2021 | Secondary source |
 | Classes of work in watts | NIOSH 2016-106, table 5-1 | Matches; one value was picked in each class |
 | Most hard-rock mining is heavy work | [Kielblock 2012](https://www.occhealth.co.za/_assets/articles/220/1379.pdf): 340 to 400 W | Matches; newer, mechanised mines can be lighter |
 | Protective gear: 2.7% more work per kg | [Dorman & Havenith 2009](https://repository.lboro.ac.uk/articles/journal_contribution/The_effects_of_protective_clothing_and_its_properties_on_energy_consumption_during_different_activities/9448049) | Taken from the abstract. Measured on protective clothing, not on belts, lamps or self-rescuers |
 | Clothing: 0.5, 1, 3 and 11 °C WBGT | [ACGIH TLV](https://www.dir.ca.gov/dosh/doshreg/Heat-illness-prevention-indoors/heat-tlv.pdf), table 1 | Matches, and the same table appears in NIOSH 2016-106 citing ACGIH 2014. Confirm against the current booklet |
-| Body mass, BMI and 160 W/m² decide who may be given the work | SA DMR guideline, GN R146 (2016), annexure 5, table 1.1 and section 1.3.1 | Matches |
+| Body mass, BMI and 160 W/m² decide who may be given the work | SA DMRE guideline 2022, annexure 6, table 1 and section 1.3.1 | Matches. The guideline gives this annexure "for information only" |
 | Du Bois body surface area | Du Bois & Du Bois 1916, as used by ISO 7933 | Matches |
-| From 50, strenuous work in heat needs a special medical assessment | SA DMR guideline, GN R146 (2016) | Matches. Laboratory work puts the decline from about 40 ([Larose 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3861480/), men only) |
+| From 50, strenuous work in heat needs a special medical assessment | SA DMRE guideline 2022, annexure 6, section 1.2.1 | Matches. Laboratory work puts the decline from about 40 ([Larose 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3861480/), men only) |
 | Watts in the tables are for 70 kg | [ACGIH TLV](https://www.dir.ca.gov/dosh/doshreg/Heat-illness-prevention-indoors/heat-tlv.pdf), table 3 | Matches. Its correction for body weight itself is not applied |
 | Minutes of work and rest per hour | The limits of NIOSH 2016-106, turned round | Within about 0.5 °C of its figure 8-2 |
 | Recovered: heart rate of 90 or less | NIOSH 2016-106, recovery heart rate | Matches; NIOSH counts the pulse sitting, one minute after stopping |

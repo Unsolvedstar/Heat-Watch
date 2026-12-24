@@ -1,7 +1,7 @@
 # How good are the warnings?
 
 Heat Watch compared with core temperature measured by a rectal probe, in two published laboratory
-studies. Run on 22 December 2026 with the built-in thresholds. To repeat it: `npm run datasets`, then
+studies. Run on 24 December 2026 with the built-in thresholds. To repeat it: `npm run datasets`, then
 `npm run tune`.
 
 ## In short
@@ -63,9 +63,9 @@ The data is downloaded when needed and never committed.
    someone.
 3. **Expect alerts that come to nothing.** Under PROSPIE's hard conditions, nine in ten trouble-free trials
    raised one at some point.
-4. **In very hot places nearly everyone is High.** The South African guideline calls a place with a dry bulb
-   above 37 °C or a wet bulb above 32.5 °C abnormally hot. Counting those alerts, 62% of PROSPIE's safe minutes
-   and all of Notley's were High. The app labels them as the place, not the person, and ranks a strained
+4. **In very hot places nearly everyone is High.** The South African guideline of 2022 calls a place abnormally hot
+   from a wet bulb of 32.5 °C, a dry bulb or globe of 37 °C, or a WBGT of 34 °C. Counting those alerts, 62% of
+   PROSPIE's safe minutes and all of Notley's were High. The app labels them as the place, not the person, and ranks a strained
    worker above them.
 
 ## Why High starts at 30%
@@ -149,7 +149,7 @@ On people left out of the fit in PROSPIE:
 | Men | 21 | 53 of 55 (96%) | 11% |
 | Under 60 kg | 9 | 22 of 23 (96%) | 15% |
 | 60 to 75 kg | 19 | 46 of 48 (96%) | 19% |
-| 75 kg or more | 12 | 30 of 32 (94%) | 9% |
+| 75 kg or more | 12 | 30 of 32 (94%) | 8% |
 | Under 50 years | 40 | 98 of 103 (95%) | 15% |
 | 50 or older | none | | |
 
@@ -166,8 +166,8 @@ Two people are recorded as both sexes in the data and are left out of the first 
 Nobody in either study was over 40, so Heat Watch's warnings are **untested in older workers**. Two sources disagree about
 what to do, and Heat Watch follows the South African one:
 
-- The SA guideline says *"age per se does not have a direct bearing on heat tolerance and should not serve as a
-  contraindication for work in heat in isolation of other factors"*, and names **50** as the age from which strenuous work in
+- The SA guideline of 2022 says *"A person's age does not have a direct bearing on heat tolerance and should not serve as a
+  contra-indication to work in hot environments"* (annexure 6), and names **50** as the age from which strenuous work in
   heat needs a special medical assessment. Heat Watch shows that note, and only when the work really is strenuous.
 - Laboratory work says the decline starts earlier: whole-body heat loss falls measurably from about **40**
   ([Larose et al. 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3861480/), men), and in nine older men working at the ACGIH

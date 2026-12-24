@@ -166,7 +166,9 @@ test('who the SA guideline says may be given work in heat', () => {
   assert.deepStrictEqual(flags({}, 300), [], 'nothing known, nothing said');
   assert.deepStrictEqual(flags({ bodyKg: 70, heightM: 1.75, age: 30 }, 415), []);
   assert.match(flags({ bodyKg: 44, heightM: 1.6 }, 300)[0], /^STOP .*under 45 kg/);
-  assert.match(flags({ bodyKg: 47, heightM: 1.6 }, 300)[0], /new recruit under 50 kg/);
+  // From 45 to 50 kg two of its rules hold at once.
+  assert.deepStrictEqual(flags({ bodyKg: 47 }).map(f => /new recruit under 50 kg|not for strenuous work/.exec(f)[0]), ['new recruit under 50 kg', 'not for strenuous work']);
+  assert.match(flags({ bodyKg: 47, heightM: 1.6 }, 300)[0], /^STOP Body mass 47 kg: not for strenuous work.*the work here is over that/);
   assert.match(flags({ bodyKg: 53, heightM: 1.6 }, 210)[0], /^Body mass 53 kg: not for strenuous work, over 160 W/);
   assert.match(flags({ bodyKg: 53, heightM: 1.6 }, 300)[0], /^STOP .*the work here is over that/);
   assert.match(flags({ bodyKg: 95, heightM: 1.6 }, 300)[0], /^STOP BMI 37/);

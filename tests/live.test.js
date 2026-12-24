@@ -25,17 +25,43 @@ function run(shift, clock, minutes, sample) {
 }
 const lastFrame = (shift, id) => shift.workers.get(id).frames.at(-1);
 
-test('South African environment bands', () => {
-  assert.strictEqual(M.saEnvironment(24, 30, 31), 'below');
-  assert.strictEqual(M.saEnvironment(26, 30, 31), 'monitor');
-  assert.strictEqual(M.saEnvironment(27.5, 30, 31), 'hot');
-  assert.strictEqual(M.saEnvironment(32.5, 36, 36), 'hot');
-  assert.strictEqual(M.saEnvironment(32.6, 36, 36), 'abnormal');
-  assert.strictEqual(M.saEnvironment(28, 37.1, 33), 'abnormal');
-  assert.strictEqual(M.saEnvironment(null, null, 40), null);
+test('a place gets its class from table 1 of the South African guideline of 2022', () => {
+  const band = env => M.saEnvironment(env)?.band;
+  // The lowest value of each class, and a tenth of a degree less. One measurement is enough.
+  for (const [key, value, from, under] of [
+    ['wb', 32.5, 'abnormal', 'hot'], ['db', 37, 'abnormal', 'hot'], ['tg', 37, 'abnormal', 'hot'], ['wbgt', 34, 'abnormal', 'hot'],
+    ['wb', 27.5, 'hot', 'monitor'], ['db', 32, 'hot', 'below'], ['tg', 32, 'hot', 'below'], ['wbgt', 30, 'hot', 'monitor'],
+    ['wb', 25, 'monitor', 'below'], ['wbgt', 25, 'monitor', 'below']]) {
+    assert.deepStrictEqual([band({ [key]: value }), band({ [key]: value - 0.1 })], [from, under], `${key} ${value}`);
+  }
+  assert.strictEqual(band({ wb: 23, db: 28, tg: 28 }), 'below');
+  assert.strictEqual(band({ wb: 26, db: 30, tg: 31 }), 'monitor');
+  assert.strictEqual(band({ wb: 32.4, db: 36.9, tg: 36.9 }), 'hot');
+  assert.strictEqual(M.saEnvironment({}), null);
+  // The worst measurement decides, and is named when it is not the wet bulb.
+  const by = env => M.saEnvironment(env).by;
+  assert.deepStrictEqual([by({ wb: 28, db: 33 }), by({ wb: 26, db: 33 }), by({ wb: 28, db: 38, tg: 38 })], [null, 'dry bulb 33.0 °C', 'dry bulb 38.0 °C']);
+  assert.strictEqual(band({ wb: 32.46 }), 'abnormal', 'it is shown as 32.5');
+  assert.strictEqual(band({ tnwb: 33, tg: 34 }), 'abnormal', 'natural wet bulb stands in');
+});
+
+test('a hot place raises the level and says what was measured', () => {
+  const first = env => new M.Profiler().push({ t: 0, hr: 70, ...env });
+  const said = env => { const { level, envOnly, reasons } = first(env); return [level, envOnly, reasons.join()]; };
+  assert.deepStrictEqual(said({ wb: 33 }), ['high', true, 'Abnormally hot environment (SA guideline): wet bulb 33.0 °C']);
+  assert.deepStrictEqual(said({ db: 37 }), ['high', true, 'Abnormally hot environment (SA guideline): dry bulb 37.0 °C']);
+  assert.deepStrictEqual(said({ wb: 25, db: 33 }), ['caution', false, 'Hot environment (SA guideline): dry bulb 33.0 °C']);
+  assert.deepStrictEqual(said({ wb: 26, db: 30 }), ['normal', false, '']);
+  assert.strictEqual(new M.Profiler().push({ t: 0, wb: 33 }).level, 'high', 'also without a heart rate');
+});
+
+test('a cool place is not called hot because someone came there from a hot one', () => {
   const p = new M.Profiler();
-  assert.strictEqual(p.push({ t: 0, hr: 70, wb: 33 }).level, 'high');
-  assert.strictEqual(new M.Profiler().push({ t: 0, wb: 33 }).level, 'high');
+  let f;
+  for (let t = 0; t < 60; t++) f = p.push({ t, hr: 75, wbgt: 35 });
+  assert.strictEqual(f.saBand, 'abnormal');
+  for (let t = 60; t < 66; t++) f = p.push({ t, hr: 75, wbgt: 22 });
+  assert.deepStrictEqual([f.saBand, f.wbgtHour > 30], ['below', true]);
 });
 
 test('alerts are raised once per worsening and acknowledged once', () => {

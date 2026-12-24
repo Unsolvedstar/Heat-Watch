@@ -8,6 +8,7 @@ const path = require('node:path');
 const { Site, createServer } = require('../server.js');
 const { INVITED } = require('../lib/accounts.js');
 const { earlier } = require('../lib/demo.js');
+const { digest } = require('../lib/past.js');
 const guides = require('../lib/guide.js');
 const secure = require('../lib/secure.js');
 
@@ -97,6 +98,28 @@ test('a manager sees what the shifts add up to, and never who it was about', asy
   assert.ok(trends.findings.some(f => f.text.startsWith('Stope 1 ') && f.todo), 'and what to do about it');
   assert.strictEqual((await call(people.manager, 'trends?days=1')).total.shifts, 1, 'only the days that were asked for');
   for (const days of ['0', '731', 'x']) assert.strictEqual((await call(people.manager, `trends?days=${days}`)).status, 400);
+});
+
+test('a place that is hot by its dry bulb is called so now, in the report and in the trends', async t => {
+  const { site, call, people, invite, work } = await start(t);
+  crew(site);
+  site.shift.addEnv({ zone: 'Stope 1', wb_c: 26, db_c: 38, manual: true });
+  site.shift.addEnv({ zone: 'Haulage', wb_c: 26, db_c: 33, manual: true });
+  work(10, { A: EASY, B: EASY });
+  invite();
+  const of = list => list.map(p => [p.zone, p.wb, p.band, p.by]).sort();
+  const hot = [['Haulage', 26, 'hot', 'dry bulb 33.0 °C'], ['Stope 1', 26, 'abnormal', 'dry bulb 38.0 °C']];
+  assert.deepStrictEqual(of((await call(people.manager, 'trends')).now.places), hot);
+  for (const id of ['A', 'B']) site.shift.setDuty({ worker_id: id, on: false, by: 'Sup' });
+  const { id } = await site.endShift({ by: 'Sup' });
+  assert.deepStrictEqual(site.report(id).places['Stope 1'], { wb: 26, wbgt: 29.96, band: 'abnormal', by: 'dry bulb 38.0 °C' });
+  const { places, findings } = await call(people.manager, 'trends');
+  assert.deepStrictEqual(of(places), hot);
+  assert.ok(findings.some(f => f.text === 'Stope 1 was abnormally hot: dry bulb 38.0 °C.'), JSON.stringify(findings));
+  // A report from before the class was saved has only the wet bulb to go by.
+  const old = structuredClone(site.report(id));
+  for (const p of Object.values(old.places)) { delete p.band; delete p.by; p.wb = 28; }
+  assert.deepStrictEqual(Object.values(digest(old).places).map(p => p.band), ['hot', 'hot']);
 });
 
 test('a nurse or doctor sees one person over many shifts, also after a restart, and every look is written down', async t => {

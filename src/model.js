@@ -51,9 +51,21 @@
     sealed: { add: 11, name: 'a suit that sweat cannot get through' },
     closed: { add: 11, name: 'a fully closed suit', noLimit: true },
   };
-  // Body dimensions as criteria for work in heat: the same SA guideline (GN R146, 2016), annexure 5, table 1.1,
-  // and the employee risk profile in its section 1.3.1. Work above 160 W for each square metre of skin is
-  // "strenuous" there, and strenuous work is the single biggest cause of heat stroke in SA mines.
+  // The South African guideline on thermal stress in mines: DMRE notice 1754 of 2022, Government Gazette 45903 of
+  // 11 February 2022, in force since 1 May 2022 in place of GN R146 of 2016.
+  // Its table 1 puts a place in class A (abnormally hot), B (hot), C ("significant risk") or D. Each line is the lowest value
+  // of that class in degC, and the worst measurement decides. Dry bulb and globe of 32 to 37 stand in both B and C there:
+  // taken as B, the stricter one.
+  const SA_FROM = {
+    abnormal: { wb: 32.5, db: 37, tg: 37, wbgt: 34 },
+    hot: { wb: 27.5, db: 32, tg: 32, wbgt: 30 },
+    monitor: { wb: 25, db: 32, tg: 32, wbgt: 25 },
+  };
+  const SA_ORDER = ['below', 'monitor', 'hot', 'abnormal'];
+  const SA_NAME = { wb: 'wet bulb', db: 'dry bulb', tg: 'globe', wbgt: 'WBGT' };
+  // Body dimensions as criteria for work in heat: its annexure 6, table 1, and the employee risk profile in section 1.3.1
+  // there. Work above 160 W for each square metre of skin is "strenuous", and strenuous work is the single biggest cause
+  // of heat stroke in SA mines.
   const STRENUOUS_WM2 = 160;
   const STANDARD_AREA = 1.8;    // m², the body the watt figures in the tables are written for
   const bodyArea = (kg, m) => (kg == null || m == null ? null : 0.007184 * kg ** 0.425 * (100 * m) ** 0.725); // Du Bois
@@ -117,8 +129,10 @@
     const say = (stop, text) => flags.push({ stop, text });
     const kg = bodyKg == null ? '' : `Body mass ${bodyKg} kg: `;
     if (bodyKg != null && bodyKg < 45) say(true, `${kg}under 45 kg is not fit for work in heat`);
-    else if (bodyKg != null && bodyKg < 50) say(false, `${kg}only with no medical problem and no heat illness before. A new recruit under 50 kg is not fit for work in heat`);
-    else if (bodyKg != null && bodyKg <= 55) say(strenuous === true, `${kg}not for strenuous work, over ${STRENUOUS_WM2} W for each m² of skin${strenuous === true ? ', and the work here is over that' : ''}`);
+    else if (bodyKg != null && bodyKg <= 55) {
+      if (bodyKg < 50) say(false, `${kg}only with no medical problem and no heat illness before. A new recruit under 50 kg is not fit for work in heat`);
+      say(strenuous === true, `${kg}not for strenuous work, over ${STRENUOUS_WM2} W for each m² of skin${strenuous === true ? ', and the work here is over that' : ''}`);
+    }
     if (bmi != null) {
       const says = `BMI ${bmi.toFixed(0)}: `;
       if (bmi > 35 || bmi < 15) say(true, `${says}not fit for work in heat until it is 15 to 35`);
@@ -212,17 +226,21 @@
     };
   }
 
-  // Underground thermal environment bands from the South African DMR thermal stress
-  // guideline (GN R146, Government Gazette 39656, 5 February 2016). Temperatures in degC.
-  function saEnvironment(wb, db, tg) {
-    if (wb == null && db == null) return null;
-    if ((wb != null && wb > 32.5) || (db != null && db > 37)) return 'abnormal';
-    // Globe at 37 or more falls outside the guideline's "hot" definition; treated as abnormal here.
-    if (tg != null && tg >= 37) return 'abnormal';
-    if (wb != null && wb >= 27.5) return 'hot';
-    if ((wb != null && wb > 25) || (db != null && db > 32) || (tg != null && tg > 32)) return 'monitor';
-    return 'below';
+  // The class of a place from what was measured there, to a tenth of a degree, as it is shown. `by` says what decides when the
+  // wet bulb alone would not, because the screens show the wet bulb. Natural wet bulb stands in if that is all there is.
+  // The guideline means the WBGT of an hour; what comes in here is that of the last minutes, so that rising heat is not missed.
+  function saEnvironment(env) {
+    const seen = { wb: env.wb ?? env.tnwb, db: env.db, tg: env.tg, wbgt: wbgtOf(env) };
+    const known = Object.keys(SA_NAME).filter(k => seen[k] != null);
+    if (!known.length) return null;
+    for (const [band, from] of Object.entries(SA_FROM)) {
+      const k = known.find(key => Number(seen[key].toFixed(1)) >= from[key]);
+      if (k) return { band, by: k === 'wb' ? null : `${SA_NAME[k]} ${seen[k].toFixed(1)} °C` };
+    }
+    return { band: 'below', by: null };
   }
+  // The worst of several, or nothing if none is known.
+  const worstPlace = list => list.filter(p => p?.band).sort((a, b) => SA_ORDER.indexOf(b.band) - SA_ORDER.indexOf(a.band) || Boolean(a.by) - Boolean(b.by))[0];
 
   class Profiler {
     constructor(profile) {
@@ -336,13 +354,12 @@
       const hrvDrop = hrvNow == null ? null : clamp(1 - hrvNow / p.baseRmssd, 0, 1);
 
       const lastEnv = key => last(key, CFG.envStaleMin);
-      const saBand = saEnvironment(lastEnv('wb'), lastEnv('db'), lastEnv('tg'));
-      const saReason = saBand === 'abnormal'
-        ? 'Abnormally hot environment (SA mine thermal stress guideline)'
-        : saBand === 'hot' ? 'Hot environment (SA guideline: wet bulb 27.5 to 32.5 °C)' : null;
+      const { band: saBand = null, by: saBy = null } = saEnvironment({ wb: lastEnv('wb'), db: lastEnv('db'), tg: lastEnv('tg'), wbgt: wbgtNow }) ?? {};
+      const saName = { abnormal: 'Abnormally hot', hot: 'Hot' }[saBand];
+      const saReason = saName ? `${saName} environment (SA guideline): ${saBy ?? `wet bulb ${lastEnv('wb').toFixed(1)} °C`}` : null;
 
       const base = {
-        saBand, wb: lastEnv('wb'), db: lastEnv('db'),
+        saBand, saBy, wb: lastEnv('wb'), db: lastEnv('db'),
         t: now, hr, skin, coreSensor, envOnly: false, wbgt: wbgtNow, wbgtHour, wbgtLimit: limit, rmssd: hrvNow, hrvDrop,
         missing: [],
       };
@@ -415,7 +432,7 @@
   }
 
   const api = { CFG, WORK, Profiler, wbgtUnderground, wbgtFromWetDry, wbgtOf, wbgtLimit, workMinutes, workMinutesIn, kitLoad, withKit, CLOTHES, placement, bodyArea, bmiOf, STRENUOUS_WM2, tiredness, tiredBand, recovery,
-    coreTempStep, psi, rmssd, heartEffort, heatRisk, saEnvironment };
+    coreTempStep, psi, rmssd, heartEffort, heatRisk, saEnvironment, worstPlace };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.HeatModel = api;
 })(this);

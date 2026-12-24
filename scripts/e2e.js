@@ -788,8 +788,9 @@ async function crew({ page, serve }) {
   assert.strictEqual(await p.prop('#worker-id', 'disabled'), true);
   await p.type('#worker-name', 'Thabo One');
   await p.choose('#worker-used', 'back');
+  await p.click('#worker-restricted');
   await p.click('#worker-save');
-  await p.says(row('W-101'), /Thabo One.*Back from leave, day 1/);
+  await p.says(row('W-101'), /Thabo One.*the work here is over that \(and 1 more\).*Back from leave, day 1/); // the doctor's limit
 
   await p.click('#worker-paste');
   await p.type('#paste-text', 'W-102, T. Two, Stope 2, 35, no\nbad line, X, Y, 30\nW-104, Too Young, Stope 2, 9, no\nW-103\tT. Three\tStope 2\t29\tyes\tF\t58\t1,58\t7,5\tsealed\nW-105, T. Five, Stope 2, 30, yes, maybe');
@@ -866,6 +867,11 @@ async function crew({ page, serve }) {
   await p.type('#reading-db', '30');
   await p.click('#reading-save');
   await p.says('#zones li[data-key="Stope 2"]', /26\.0°C.*Heavy work: 45 min, then 15 min restNew to the heat: 15 min, then 45 min rest/);
+  await p.click('#zones li[data-key="Stope 2"] [data-test="zone-reading"]'); // hot by the dry bulb, though not by the wet bulb shown
+  await p.type('#reading-wb', '26');
+  await p.type('#reading-db', '33');
+  await p.click('#reading-save');
+  await p.says('#zones li[data-key="Stope 2"]', /26\.0°CStope 2Hot \(dry bulb 33\.0 °C\)/);
   await p.click('#zones li[data-key="Stope 1"] [data-test="zone-reading"]');
   await p.click('#reading-cancel');
   assert.match(await p.text('#source'), /Live\. 0 of 2 on duty/);

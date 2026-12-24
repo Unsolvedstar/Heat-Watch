@@ -90,7 +90,7 @@
   const adviceFor = f => ADVICE[noAnswer(f) ? (/with them$/.test(noAnswer(f)) ? 'found' : 'silent') : f.envOnly ? 'hotPlace' : f.level]();
   const EMPTY = {
     risk: null, ct: null, psi: null, drivers: [], missing: [], hr: null, skin: null, wbgt: null,
-    wbgtLimit: null, rmssd: null, hrvDrop: null, wb: null, saBand: null, envOnly: false,
+    wbgtLimit: null, rmssd: null, hrvDrop: null, wb: null, saBand: null, saBy: null, envOnly: false,
   };
   // Live minutes exist only while someone is watched: on duty, or in trouble before their first reading. Past ones arrive trimmed.
   function frameAt(w, m) {
@@ -398,7 +398,7 @@
         gauge: { value: f.psi, lo: 0, hi: 10, marks: [CFG.psiCritical], level: worse(f.psi, [[CFG.psiCritical, 'critical']]) } }),
       tile({ label: 'Tiredness', value: rested ? `${rested.points} points` : '–', sub: rested ? `${TIRED[tiredBand(rested.points)]}${rested.known ? '' : ' (not all is known)'}` : 'nothing known about their sleep',
         gauge: { value: rested?.points, lo: 0, hi: 14, marks: [5, 9], level: worse(rested?.points, [[5, 'caution'], [9, 'high']]) } }),
-      tile({ label: 'Wet bulb there', value: f.wb == null ? '–' : `${fmt(f.wb)} °C`, sub: SA_BAND[f.saBand] || 'no reading for this place',
+      tile({ label: 'Wet bulb there', value: f.wb == null ? '–' : `${fmt(f.wb)} °C`, sub: f.saBand ? SA_BAND[f.saBand] + (f.saBy ? `: ${f.saBy}` : '') : 'no reading for this place',
         gauge: { value: f.wb, lo: 20, hi: 36, marks: [27.5, 32.5], level: { hot: 'caution', abnormal: 'critical' }[f.saBand] ?? null } }),
       tile({ label: 'Heart rhythm (HRV)', value: f.rmssd == null ? '–' : `${fmt(f.rmssd, 0)} ms`, sub: f.hrvDrop == null ? 'needs beat intervals' : `${Math.round(f.hrvDrop * 100)}% below baseline` }),
     ].filter(Boolean));

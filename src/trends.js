@@ -1,7 +1,7 @@
 // Trends: what closed shifts add up to, by shift and by place. For a manager; there are no names in it.
 (function (root) {
   'use strict';
-  const { el, svgEl, badge, span, day, clock, tile, arch, chartWidth, fmt, BAND, LEVEL } = root.HeatViews;
+  const { el, svgEl, badge, span, day, clock, tile, arch, chartWidth, fmt, bandName, LEVEL } = root.HeatViews;
   const { PATIENCE, table } = root.HeatAlerts;
   const $ = id => document.getElementById(id);
   const EVERY_MS = 20000; // how often the numbers are asked for while somebody looks
@@ -34,7 +34,7 @@
       el('h2', {}, on ? `Now: ${on} of ${crew} on duty, ${people}` : 'Now: nobody is on duty'),
       el('p', { class: overdue ? '' : 'muted' }, open ? `${plural(open, 'alert')} not answered${overdue ? `, ${overdue} of them waiting too long. Call the control room.` : '.'}` : 'Every alert is answered.'),
       el('ul', { class: 'now-places' }, ...places.map(p => el('li', { class: p.band ? `band-${p.band}` : '' }, arch(p.wb),
-        el('div', {}, el('strong', {}, p.zone), el('p', { class: 'muted' }, `${p.band ? BAND[p.band] : 'Not measured'}, ${plural(p.people, 'person', 'people')}`),
+        el('div', {}, el('strong', {}, p.zone), el('p', { class: 'muted' }, `${p.band ? bandName(p) : 'Not measured'}, ${plural(p.people, 'person', 'people')}`),
           ...['critical', 'high', 'nodata'].filter(l => p.levels[l]).map(l => el('p', {}, badge(l), ` ${p.levels[l]}`)))))));
   }
 
@@ -135,7 +135,7 @@
     ['Urgent alerts', p => String(p.urgent)],
     ['In 100 hours', p => (p.minutes ? fmt((6000 * p.urgent) / p.minutes, 1) : '–')],
     ['Reached Critical', p => String(p.reached.critical ?? 0)],
-    ['Highest wet bulb', p => (p.wb == null ? 'not measured' : `${fmt(p.wb)} °C${p.band ? `, ${BAND[p.band].toLowerCase()}` : ''}`)],
+    ['Highest wet bulb', p => (p.wb == null ? 'not measured' : `${fmt(p.wb)} °C`) + (p.band ? `, ${bandName(p).replace(/^./, c => c.toLowerCase())}` : '')],
     ['No heart rate', p => `${Math.round(share(p.noHeartRate, p.minutes))}%`],
     ['Felt unwell', p => String(p.symptoms)],
   ];

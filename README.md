@@ -9,8 +9,8 @@ miners and never with a real strap or phone. It can miss danger. Never use it to
 
 ## Try it first
 
-Double-click **Try the demo**. A made-up crew works a four-hour shift in four minutes. After three minutes one of them stops
-moving and does not answer. It keeps nothing.
+Double-click **Try the demo**. It opens 100 minutes into the four-hour shift of a made-up crew and shows the rest in less than
+two and a half minutes. After about a minute one of them has stopped moving and does not answer. It keeps nothing.
 
 **Look at it as**, at the top, shows the same shift the way a worker, a supervisor on the move, a manager, or a nurse or doctor sees
 it. At the end those who are well go home. Sign off the others and close the shift under **Shifts** to see its report.
@@ -138,6 +138,10 @@ times at most, and a lost signal or a place that is only hot is not sent.
 | **Caution** | Risk of 15%, an estimated core temperature of 38 °C, or a hot place | Water and an earlier break |
 | **No data** | No heart rate for 3 minutes | Contact them now. Then check strap, phone and signal |
 | **No alert** | None of these | Normal breaks. It does not prove they are safe |
+
+A place is *hot* from a wet bulb of 27.5 °C, a dry bulb or globe of 32 °C, or a WBGT of 30 °C, and *abnormally hot* from 32.5, 37
+or 34 °C. The worst one counts. These are the classes of the
+[South African guideline of 2022](https://www.gov.za/sites/default/files/gcis_document/202202/45903gon1754.pdf).
 
 ## How long to work and rest
 
