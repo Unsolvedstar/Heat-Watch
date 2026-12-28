@@ -19,6 +19,16 @@
       this.current = new Map(); // worker id -> highest rank already alerted
     }
 
+    // The worst of what somebody still owes an answer for about this worker.
+    openRank(workerId, practice = false) {
+      let top = 0;
+      for (const a of this.items) {
+        if (a.workerId !== workerId || a.ackBy != null || Boolean(a.practice) !== practice) continue;
+        top = Math.max(top, a.rank ?? RANK[a.level] ?? 0);
+      }
+      return top;
+    }
+
     update(workerId, frame) {
       const rank = rankOf(frame);
       const before = this.current.get(workerId) || 0;
@@ -27,6 +37,13 @@
       if (rank === HOT_PLACE && before > rank) this.current.set(workerId, rank);
       if (rank <= before) return null;
       this.current.set(workerId, rank);
+      // A signal that comes and goes would otherwise put the same line on the list again and again while the
+      // first still waits for an answer. Nothing is known either time and the control room is already being
+      // asked to do the same thing, so one line is enough: it stays visible as the person's level, and the
+      // alert still goes overdue, which is what makes the sound urgent. Only a lost signal and a hot place
+      // are held back this way. A worker who is too hot is never the same news as a sensor that dropped, so
+      // anything above those alerts again even while an answer is owed, and so does a worse episode of this.
+      if (rank <= HOT_PLACE && rank <= this.openRank(workerId, Boolean(frame.practice))) return null;
       return this.add(workerId, frame.t, frame.level, frame.reasons, { rank, ...(frame.practice ? { practice: true } : {}) });
     }
 

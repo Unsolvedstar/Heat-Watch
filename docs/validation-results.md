@@ -59,8 +59,10 @@ The data is downloaded when needed and never committed.
 1. **No warning is not proof of safety.** In the five missed trials the app showed Caution (18 to 29% risk)
    and never High. Four of them ended because the person could not go on, at heart rates of only 122 to 143.
    How someone feels matters more than the screen: that is what "I feel unwell" is for.
-2. **The core temperature estimate reads low when it matters most**, by about 0.3 °C. Never use it to clear
-   someone.
+2. **The core temperature estimate reads low when it matters most**, by about 0.3 °C, and now it is known for whom:
+   a heavier worker, and anyone whose heart rate stays modest under a heavy load. Both are much worse than the average
+   suggests — see [where the estimate reads low](#the-five-trials-that-got-no-warning-and-what-they-have-in-common).
+   Never use it to clear someone.
 3. **Expect alerts that come to nothing.** Under PROSPIE's hard conditions, nine in ten trouble-free trials
    raised one at some point.
 4. **In very hot places nearly everyone is High.** The South African guideline of 2022 calls a place abnormally hot
@@ -150,6 +152,11 @@ On people left out of the fit in PROSPIE:
 | Under 60 kg | 9 | 22 of 23 (96%) | 15% |
 | 60 to 75 kg | 19 | 46 of 48 (96%) | 19% |
 | 75 kg or more | 12 | 30 of 32 (94%) | 8% |
+| BMI under 25 | 30 | 72 of 74 (97%) | 16% |
+| BMI 25 or more | 10 | 26 of 29 (90%) | 12% |
+| Least fit third, VO₂peak under 45 | 14 | 37 of 40 (93%) | 19% |
+| Middle third, 45 to 55 | 15 | 35 of 37 (95%) | 15% |
+| Fittest third, 55 or more | 11 | 26 of 26 (100%) | 10% |
 | Under 50 years | 40 | 98 of 103 (95%) | 15% |
 | 50 or older | none | | |
 
@@ -160,6 +167,79 @@ Two people are recorded as both sexes in the data and are left out of the first 
 - **Body size did not bias the warnings**, which is the useful finding for a crew of mixed build.
 - PROSPIE set the treadmill for each person, so heavier people worked harder in watts. It therefore **cannot** test the
   guideline's rules about who may be given a fixed job, only whether the warnings work across builds.
+
+### Why do women get more false alarms? Three answers that turned out to be wrong
+
+PROSPIE records each person's height, body fat and VO₂peak, so these can be tested rather than guessed at.
+
+1. **Aerobic fitness, as something the model should know.** Adding VO₂peak to the risk formula made it *worse* on people
+   left out of the fit: log-loss 0.3762 to 0.3805, AUC 0.889 to 0.886. Heat production per kilogram of body mass did no
+   better (0.3762 to 0.3755, AUC unchanged). Neither moved the women's share of safe minutes over the High threshold.
+2. **A core temperature estimate biased against women.** There is none, and it runs the other way. Averaged within each
+   person, the estimate reads 0.06 °C low for women and 0.09 °C low for men; while the measured temperature is 38 °C or
+   more, 0.13 °C low for women against 0.23 °C for men.
+3. **Fitness as the real cause, with sex along for the ride.** The pooled gradient above looks convincing: 19% of safe
+   minutes for the least fit third, 10% for the fittest. It does not survive being split by sex. Within the women it is
+   flat or slightly reversed (17%, 20%, 21%); the whole gradient belongs to the men (25%, 10%, 8%). Four to nine people
+   in a cell is not enough to carry it.
+
+**So the difference is not explained.** Read the fitness rows in the table above with that in mind: they are reported
+because the question matters, not because this data settles it.
+
+### The estimate reads low for heavier workers
+
+This one is real. Averaged within each person, the core temperature estimate is 0.04 °C low under 60 kg and 0.16 °C low
+at 75 kg or more; while the measured temperature is 38 °C or more, 0.10 °C against 0.30 °C. Heart rate alone understates
+how hot a heavy person is, and heavier people are the ones the warnings reach latest.
+
+A correction was tried: a few beats taken off the heart rate the filter sees, per kilogram above 70 kg, one-sided so that
+lighter people are left exactly as the published filter has them. Tuned and scored on everyone it looked worthwhile, 100
+of 103 troubles warned instead of 98. Held out — the strength chosen on nine tenths of the people and scored on the tenth —
+it warned 98 of 103, exactly as the uncorrected model does, and raised false alarms from 14.9% to 15.3%. Nine of the ten
+folds chose the same strength; the tenth did not, and it happened to hold both trials the correction would have saved.
+That is noise, so **the correction is not in the app**. The bias is, and a practitioner reading an estimate for a heavy
+worker should know about it.
+
+### The five trials that got no warning, and what they have in common
+
+All five were missed for the same reason, and it is not the risk formula. In every one the estimate was far below the
+measured temperature at the moment of trouble: P2-C2 read 37.69 °C against a measured 38.45, P3-C2 37.79 against 38.52,
+P7-C2 37.79 against 38.50. The core term carries a weight of about 3.2, so being 0.7 °C low costs roughly 2.2 in the
+exponent — more than any other reading can make up.
+
+They were all working hard at a modest heart rate. P3-C2 was making 549 W at 130 beats; P3-C3 was making over 1,000 W at
+126. A trial that *was* warned, P37-C6, was making 789 W at 145. When the pulse does not keep up with the work, an
+estimate built from the pulse cannot see the heat.
+
+`npm run validate` now reports this directly:
+
+| Heart effort per W/kg | Estimate error while measured ≥ 38 °C |
+|---|---|
+| under 0.06 | **−0.29 °C** |
+| 0.06 to 0.09 | −0.15 °C |
+| 0.09 or more | −0.07 °C |
+
+| Body weight | Estimate error while measured ≥ 38 °C |
+|---|---|
+| under 60 kg | −0.11 °C |
+| 60 to 75 kg | −0.16 °C |
+| 75 kg or more | **−0.28 °C** |
+
+**Two things were tried and neither worked.**
+
+- **Telling the risk how hard the work is**, as watts per kilogram above the 4.3 W/kg it already assumes, one-sided so
+  that hard work could raise the risk but never lower it. Held out it warned the same 98 of 103 and missed the same five,
+  because the term adds about 0.16 to the exponent where 2.2 is needed. It did cut false alarms from 14.9% to 14.2%, but
+  the Notley set could not corroborate that (its body weights are blank and its work rates sit below the reference, so
+  the term never fires there), and it would make the risk depend on a work class typed in by a supervisor. Not kept.
+- **Flagging "heart rate is low for this work"** so a supervisor could distrust the number. At a threshold low enough to
+  catch all five it fires in 155 of 155 trials and 63% of all working minutes. The missed trials are not outliers on this
+  measure — two of them sit near the median. Useless as a flag.
+
+**What this means.** The remaining error is in the core temperature estimate, not in the formula built on top of it, and
+it cannot be fixed from a heart rate. Breaking this ceiling needs a different measurement: a real core sensor for the
+people in the bad region above, or a heat-balance model of the ISO 7933 kind that predicts heat storage from the work
+rate and the climate instead of inferring it from the pulse. Both are larger pieces of work than anything tried here.
 
 ### Age
 

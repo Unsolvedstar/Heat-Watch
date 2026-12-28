@@ -21,7 +21,8 @@ const SOURCES = {
   },
 };
 const HEAD = ['worker_id', 'minute', 'hr_bpm', 'rmssd_ms', 'skin_temp_c', 'wbgt_c', 'wb_c', 'db_c', 'metabolic_w',
-  'core_temp_c', 'zone', 'age', 'acclimatized', 'rest_hr', 'base_rmssd', 'person', 'outcome', 'sex', 'body_kg', 'clothing'];
+  'core_temp_c', 'zone', 'age', 'acclimatized', 'rest_hr', 'base_rmssd', 'person', 'outcome', 'sex', 'body_kg', 'clothing',
+  'height_m', 'vo2peak'];
 
 const mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 const fix = (x, n) => (x == null || !Number.isFinite(x) ? '' : String(Number(x.toFixed(n))));
@@ -71,8 +72,8 @@ function numericRows(xml) {
 }
 
 const WBGT = { 1: 31.85, 2: 30.12, 3: 31.85, 6: 20.95, 7: 29.45, 8: 29.45, 9: 28.75, 10: 29.13, 11: 31.85 };
-const C = { cond: 0, time: 1, code: 2, person: 3, sex: 4, age: 5, mass: 6, acclim: 10, clothing: 12, rh: 13, temp: 14, work: 20, vo2: 21,
-  speed: 22, grade: 23, core: 29, chest: 33, hr: 45, rmssdManual: 54, rmssdSoft: 57 };
+const C = { cond: 0, time: 1, code: 2, person: 3, sex: 4, age: 5, mass: 6, height: 7, peak: 9, acclim: 10, clothing: 12, rh: 13, temp: 14,
+  work: 20, vo2: 21, speed: 22, grade: 23, core: 29, chest: 33, hr: 45, rmssdManual: 54, rmssdSoft: 57 };
 const OUTCOME = { 1: 'completed', 2: 'stopped-intolerance', 3: 'stopped-39.5C' };
 
 function prospie(buf) {
@@ -106,7 +107,8 @@ function prospie(buf) {
       out.push([id, Math.round(r[C.time] * 1440), fix(pulse, 0), fix(rmssd(r), 1), fix(r[C.chest], 2),
         fix(outside ? (wb == null ? null : 0.7 * wb + 0.3 * r[C.temp]) : WBGT[r[C.cond]], 2), fix(wb, 2), fix(r[C.temp], 1),
         fix(Math.max(100, vo2 * r[C.mass] / 1000 * 20900 / 60), 0), fix(r[C.core], 2), `Condition ${r[C.cond]}`,
-        fix(r[C.age], 0), r[C.acclim] === 3, fix(pick(x => x[C.hr]), 0), fix(pick(rmssd), 0), `P${r[C.person]}`, end, sexOf(r[C.person]), fix(r[C.mass], 1), { 1: 'ordinary', 2: 'sealed' }[r[C.clothing]] ?? '']);
+        fix(r[C.age], 0), r[C.acclim] === 3, fix(pick(x => x[C.hr]), 0), fix(pick(rmssd), 0), `P${r[C.person]}`, end, sexOf(r[C.person]), fix(r[C.mass], 1), { 1: 'ordinary', 2: 'sealed' }[r[C.clothing]] ?? '',
+        fix(r[C.height] == null ? null : r[C.height] / 100, 2), fix(r[C.peak], 1)]);
     }
   }
   return out;
@@ -119,7 +121,7 @@ function notley(buf) {
   return rows.map(r => {
     const rest = rows.filter(x => x[0] === r[0] && x[1] === r[1] && x[2] <= 15).map(x => x[9]);
     return [`N${r[0]}-${r[1]}`, r[2], r[9], '', fix(r[8], 2), 29.45, fix(wb, 2), 40, fix(Math.max(100, r[10] * 1.9), 0), r[3],
-      'Dry heat', 26, false, fix(mean(rest), 0), '', `N${r[0]}`, 'completed', 'male', '', ''];
+      'Dry heat', 26, false, fix(mean(rest), 0), '', `N${r[0]}`, 'completed', 'male', '', '', '', ''];
   });
 }
 

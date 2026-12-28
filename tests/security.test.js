@@ -50,11 +50,14 @@ test('encrypted journal hides data, restores state and refuses the wrong key', (
 
 test('audit log shows edits and removals, and survives a restart', () => {
   const file = tmp('audit.jsonl');
-  new Audit(file, PASS).add({ action: 'a' });
+  const first = new Audit(file, PASS);
+  first.add({ action: 'a' });
+  first.writeHead(); // the head is written a second behind the entries; here it is wanted now
   const again = new Audit(file, PASS);
   again.add({ action: 'b' });
   again.add({ action: 'c' });
-  assert.deepStrictEqual(verifyAudit(file, PASS), { entries: 3, brokenAt: null, unkeyed: 0 });
+  again.writeHead();
+  assert.deepStrictEqual(verifyAudit(file, PASS), { entries: 3, brokenAt: null, unkeyed: 0, cut: 0 });
   assert.strictEqual(verifyAudit(file, 'wrong').brokenAt, 1);
   const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
   fs.writeFileSync(file, [lines[0], lines[1].replace('"b"', '"x"'), lines[2]].join('\n'));
@@ -63,16 +66,71 @@ test('audit log shows edits and removals, and survives a restart', () => {
   assert.strictEqual(verifyAudit(file, PASS).brokenAt, 2);
 });
 
+test('lines cut off the end of the audit log show, because its length is kept beside it and sealed', () => {
+  const file = tmp('cut.jsonl');
+  const log = new Audit(file, PASS);
+  for (const action of ['a', 'b', 'c']) log.add({ action });
+  log.writeHead();
+  const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
+  fs.writeFileSync(file, lines[0] + '\n'); // the chain of what is left is perfect
+  assert.deepStrictEqual(verifyAudit(file, PASS), { entries: 1, brokenAt: null, unkeyed: 0, cut: 2 });
+
+  // Starting again does not tidy it away: the count goes on from the most the log ever had.
+  const after = new Audit(file, PASS);
+  after.add({ action: 'd' });
+  after.writeHead();
+  assert.deepStrictEqual(verifyAudit(file, PASS), { entries: 2, brokenAt: null, unkeyed: 0, cut: 2 });
+
+  // Writing a head to match needs the key. Without it nothing can be said, which is not the same as intact.
+  const head = `${file}.head`;
+  fs.writeFileSync(head, JSON.stringify({ entries: 1, hash: JSON.parse(lines[0]).hash, seal: 'made up' }) + '\n');
+  assert.strictEqual(verifyAudit(file, PASS).cut, null, 'a head that was rewritten counts for nothing');
+  fs.rmSync(head);
+  assert.strictEqual(verifyAudit(file, PASS).cut, null, 'and so does one that was deleted');
+
+  // Without a key there is nothing to seal with, so the log was never evidence against whoever holds the file.
+  const plain = tmp('plain.jsonl');
+  const open2 = new Audit(plain);
+  open2.add({ action: 'a' });
+  open2.writeHead();
+  assert.strictEqual(verifyAudit(plain).cut, 0);
+});
+
 test('audit entries from before the key was set are told apart, not called broken', () => {
   const file = tmp('audit.jsonl');
   new Audit(file).add({ action: 'a' });
   new Audit(file).add({ action: 'b' });
-  new Audit(file, PASS).add({ action: 'c' });
-  assert.deepStrictEqual(verifyAudit(file, PASS), { entries: 3, brokenAt: null, unkeyed: 2 });
+  const keyed = new Audit(file, PASS);
+  keyed.add({ action: 'c' });
+  keyed.writeHead();
+  assert.deepStrictEqual(verifyAudit(file, PASS), { entries: 3, brokenAt: null, unkeyed: 2, cut: 0 });
   const forged = tmp('audit.jsonl'); // someone without the key cannot add to the keyed part
   fs.copyFileSync(file, forged);
+  fs.copyFileSync(`${file}.head`, `${forged}.head`);
   new Audit(forged).add({ action: 'd' });
   assert.strictEqual(verifyAudit(forged, PASS).brokenAt, 4);
+});
+
+test('guessing the token is shut out after enough wrong ones, and one that works clears it', async t => {
+  const shift = new Shift();
+  const server = createServer(shift, 'the-real-token', { failDelayMs: 0, wrongMax: 3 });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const call = token => fetch(`http://127.0.0.1:${server.address().port}/api/me`, { headers: { Authorization: `Bearer ${token}` } })
+    .then(r => r.status);
+  assert.deepStrictEqual(await Promise.all([call('a'), call('b'), call('c')]), [401, 401, 401]);
+  assert.strictEqual(await call('d'), 429, 'the next one is refused before the token is looked at');
+  assert.strictEqual(await call('the-real-token'), 429, 'and so is the right one, until the minute is up');
+
+  const open = createServer(shift, 'the-real-token', { failDelayMs: 0, wrongMax: 2 });
+  await new Promise(resolve => open.listen(0, '127.0.0.1', resolve));
+  t.after(() => open.close());
+  const other = token => fetch(`http://127.0.0.1:${open.address().port}/api/me`, { headers: { Authorization: `Bearer ${token}` } })
+    .then(r => r.status);
+  assert.strictEqual(await other('a'), 401);
+  assert.strictEqual(await other('the-real-token'), 200);
+  assert.deepStrictEqual(await Promise.all([other('a'), other('b')]), [401, 401], 'the count started again');
+  assert.strictEqual(await other('the-real-token'), 429);
 });
 
 test('expired tokens are refused; actions and refusals are audited', async t => {

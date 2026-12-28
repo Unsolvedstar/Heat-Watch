@@ -180,7 +180,55 @@
       'tired.watch': 'You have slept little. Tell your supervisor, and take extra care today.',
     },
   };
-  const WORDS = Object.assign({}, ...Object.values(LIST));
+  // What the control room says to a supervisor: the level of each person and what to do about it. The
+  // reasons under them are put together from readings and numbers, and stay English, as faults do on a
+  // phone. Keys begin with s. so that they cannot clash with a phrase for a worker.
+  const SCREEN = {
+    'The levels': {
+      's.critical': 'Critical',
+      's.high': 'High',
+      's.nodata': 'No data',
+      's.caution': 'Caution',
+      's.normal': 'No alert',
+      's.off': 'Off duty',
+    },
+    'What to do: Critical': {
+      's.do.critical.1': 'Stop work now and call {who}.',
+      's.do.critical.2': 'Move to a cool area and start active cooling. Do not leave the worker alone.',
+      's.do.critical.3': 'Confusion, collapse or hot skin means suspected heat stroke: cool immediately.',
+    },
+    'What to do: nobody answered': {
+      's.do.silent.1': 'Send someone to them now. What stopped them may be there still: check the air before anyone goes in.',
+      's.do.silent.2': 'Call {who}.',
+      's.do.silent.3': 'Keep trying the radio. When someone is with them, answer the alert.',
+      's.do.found.1': 'Someone is with them: find out by radio how they are.',
+      's.do.found.2': 'Call {who} unless they are clearly well.',
+      's.do.found.3': 'Answer the alert when you know.',
+    },
+    'What to do: the other levels': {
+      's.do.high.1': 'Withdraw from the heat for a cooling break now.',
+      's.do.high.2': 'Supervisor checks symptoms face to face; offer fluids.',
+      's.do.high.3': 'Do not return until reassessed.',
+      's.do.nodata.1': 'Contact the worker now by radio or buddy.',
+      's.do.nodata.2': 'Check the strap, the phone and the signal.',
+      's.do.caution.1': 'Increase rest frequency and prompt hydration.',
+      's.do.caution.2': 'Check the ventilation and cooling there.',
+      's.do.hotPlace.1': 'This place is abnormally hot: withdraw, or follow the site procedure for working here.',
+      's.do.hotPlace.2': 'This worker\'s own readings do not show dangerous strain yet. Keep checking face to face.',
+      's.do.normal.1': 'Continue the normal work-rest schedule. This is not a fitness-for-work clearance.',
+      's.do.off.1': 'Nothing is being measured. They appear as on duty as soon as their strap sends a heart rate.',
+    },
+    'On the screen': {
+      's.answer': 'Answer',
+      's.open': 'Open',
+      's.nobody': 'Nobody is on duty',
+      's.appear': 'People appear as soon as their strap sends a heart rate.',
+      's.noalarm': 'No alarm',
+      's.openalerts': 'No one is High or Critical now, but alerts are still open.',
+    },
+  };
+
+  const WORDS = Object.assign({}, ...Object.values(LIST), ...Object.values(SCREEN));
 
   // Gaps like {who} are filled in by the phone.
   const say = (words, key, gaps) => (words?.[key] || WORDS[key]).replace(/\{(\w+)\}/g, (gap, name) => gaps?.[name] ?? gap);
@@ -194,7 +242,13 @@
     return wanted ? `it must contain ${wanted}, exactly like that` : 'nothing in { } belongs in this phrase';
   }
 
-  const api = { LIST, WORDS, say, problem };
+  // The control room has one language at a time, chosen on this computer, so it keeps it here rather
+  // than passing it through every piece of the screen. A phone still says say(theirWords, ...).
+  let chosen = null;
+  const use = words => { chosen = words || null; };
+  const t = (key, gaps) => say(chosen, key, gaps);
+
+  const api = { LIST, SCREEN, WORDS, say, problem, use, t };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.HeatWords = api;
 })(this);

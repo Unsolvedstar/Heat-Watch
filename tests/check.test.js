@@ -7,6 +7,7 @@ const path = require('node:path');
 const { Shift } = require('../server.js');
 const { Motion, LIMIT, GAP_MS } = require('../src/still.js');
 const { buildReport } = require('../lib/report.js');
+const { digest } = require('../lib/past.js');
 
 function setup(options = {}) {
   const clock = { t: 1_000_000_000 };
@@ -20,6 +21,25 @@ function setup(options = {}) {
 }
 const EASY = { hr_bpm: 80, skin_temp_c: 33 };
 const DANGER = { hr_bpm: 168, core_sensor_c: 38.9 };
+
+test('a phone that raises the alarm by itself is counted for the site, and so is how it turned out', () => {
+  const { shift, work, wait, say } = setup();
+  work('B', 5, EASY);
+  for (let i = 0; i < 2; i++) { // B stops moving, does not answer, and is fine when somebody gets there
+    say('B', 'silent');
+    say('B', 'fine');
+    work('B', 2, EASY);
+  }
+  say('B', 'silent'); // and once where a workmate found them and stayed
+  say('B', 'helped');
+  work('A', 2, EASY);
+  shift.setCheck({ worker_id: 'A', on: true, by: 'Sup' }); // the control room's own question is not the phone's
+  wait(4);
+  say('A', 'fine', true);
+  wait(1);
+  const { sum } = digest(buildReport(shift, { id: '1', site: 'S', endMinute: 30 }));
+  assert.deepStrictEqual(sum.still, { alarms: 3, fine: 2 }, 'three alarms from the phones, two of them false');
+});
 
 test('no answer from someone lying still is Critical at once, and the alert waits for a person', () => {
   const { shift, work, last, open, say } = setup();

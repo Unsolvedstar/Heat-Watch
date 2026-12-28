@@ -4,7 +4,7 @@
   const { CLOTHES, WORK, placement } = root.HeatModel;
   const { el, svgEl, badge, keyedList, placesOf, span, day, clock, WORKS } = root.HeatViews;
   const { ACTIONS, RIGHT, table } = root.HeatAlerts;
-  const { LIST, WORDS, problem } = root.HeatWords;
+  const { LIST, SCREEN, WORDS, problem } = root.HeatWords;
   const $ = id => document.getElementById(id);
   let app = null; // tools handed over by app.js
   let setup = null, shifts = null, results = null, report = null;
@@ -466,13 +466,15 @@
     } catch (e) {
       return say('language-error', `Could not open it: ${e.message}`);
     }
-    $('words-title').textContent = `The phones in ${language.name}`;
-    $('words-list').replaceChildren(...Object.entries(LIST).flatMap(([part, phrases]) => [el('h3', {}, part),
+    $('words-title').textContent = `Heat Watch in ${language.name}`;
+    const parts = [['For the phones', LIST], ['For the control room', SCREEN]];
+    $('words-list').replaceChildren(...parts.flatMap(([which, groups]) => [el('h2', {}, which),
+      ...Object.entries(groups).flatMap(([part, phrases]) => [el('h3', {}, part),
       ...Object.entries(phrases).map(([key, english]) => {
         const box = el('textarea', { rows: '2', maxlength: '300', 'data-key': key, 'data-test': 'phrase' });
         box.value = language.words[key] ?? '';
         return el('label', {}, english, box, el('small', { class: 'field-error', role: 'alert' }));
-      })]));
+      })])]));
     say('words-error', '');
     countWords();
     $('words').showModal();
@@ -541,10 +543,18 @@
   }
 
   // In plain words, how often it was right at this site.
-  function resultText({ since, right, wrong, unwell, warned }) {
+  function resultText(res) {
+    const { since, right, wrong, unwell, warned } = res;
     const judged = right + wrong;
     if (!judged && !unwell) return shifts.length ? 'Nobody has said yet whether an alert was right. Heat Watch asks when an alert is answered, and shows here how often it was.' : '';
+    // Which of the two warnings the answers were about: one of them may be carrying all the false alarms.
+    const part = (level, name) => {
+      const r = res[`right${level}`] ?? 0, n = r + (res[`wrong${level}`] ?? 0);
+      return n ? `${r} of ${n} ${name}` : '';
+    };
+    const split = [part('Critical', 'Critical'), part('High', 'High')].filter(Boolean);
     return [`Since ${day(since)}:`, judged ? `${right} of ${plural(judged, 'judged alert')} ${right === 1 ? 'was' : 'were'} right.` : 'no alert has been judged.',
+      split.length === 2 ? `That is ${split.join(', and ')}.` : '',
       unwell ? `${unwell} ${unwell === 1 ? 'person' : 'people'} felt unwell, ${warned} of them after a warning.` : '',
       judged && judged < 30 ? 'That is too few to rely on yet.' : ''].filter(Boolean).join(' ');
   }

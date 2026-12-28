@@ -41,6 +41,18 @@ test('people who have not started are not assessed; the first heart rate puts th
   assert.strictEqual(alerts('A').at(-1).level, 'nodata', 'silence on duty alerts');
 });
 
+test('a sensor that keeps dropping out raises one alert, not one for every gap', () => {
+  const { shift, wait, work, alerts } = setup();
+  const dropOut = () => { work('A', 2, EASY); wait(10); }; // back in contact, then out of it long enough to be noticed
+  for (let i = 0; i < 3; i++) dropOut();
+  const lost = () => alerts('A').filter(a => a.level === 'nodata').length;
+  assert.strictEqual(lost(), 1, 'one line for a sensor that comes and goes');
+  assert.strictEqual(shift.workers.get('A').frames.at(-1).level, 'nodata', 'and the screen still says nothing is known');
+  shift.acknowledge({ id: alerts('A').at(-1).id, by: 'Sup', action: 'sensor' });
+  dropOut();
+  assert.strictEqual(lost(), 2, 'it drops again after the sensor was seen to: news again');
+});
+
 test('signing off stops alerts and forgets the level; further readings bring the person back', () => {
   const { shift, wait, work, last, alerts } = setup();
   work('A', 150, HARD);

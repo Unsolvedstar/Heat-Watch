@@ -44,7 +44,26 @@ dashboard prevents this with a lock it never gives back, and lets a worker (`src
 on battery, it then went on checking every second. On phones this has not been tested.
 
 **Uptime.** `GET /healthz` needs no token and holds nothing about workers. It answers 503 if minutes are falling
-behind or saving fails. There is no standby server.
+behind or saving fails. Nothing watches it: there is no paging, and no second computer standing by. What covers an
+outage instead:
+
+- **It starts itself again.** The task's time trigger repeats every minute with `IgnoreNew`, so a crash, a killed
+  process or a power cut costs about a minute, not a shift. The trigger is the watchdog.
+- **A crash cannot leave half a file.** The journal is one appended line per event, and `site.json` is written to
+  `site.json.tmp` and renamed (`lib/secure.js`). A torn last line in the journal is dropped on the next start; a
+  corrupt line anywhere earlier stops the program rather than guessing.
+- **The phones carry the shift.** A phone judges its own worker (`src/phone.js` runs the same `src/model.js`), warns
+  them, keeps every minute it could not send, and sends them when the server answers again. Minutes already shown to
+  the control room are not rewritten.
+- **The dashboard stops claiming to be live.** CONNECTION LOST in the banner and the tab title, a notification, and
+  "check on workers by radio".
+
+`scripts/e2e.js restart` kills the server in the middle of a shift, holds the outage, and starts another on the same
+folder and port: it checks that the phone goes on warning alone, that the crew, the settings and the minutes from
+before the crash come back, and that the hole in the history is filled in without anyone touching either screen.
+
+**What is still not covered.** If the computer or its disk is destroyed, the shift goes with it unless a **second
+copy** was set up (Set up → second copy, or `--mirror`). Nobody is paged when the server is unhealthy but running.
 
 ## Who can do what
 
@@ -78,6 +97,7 @@ exactly the rights of that role. That is how **Look at it as** works. A real sit
 | `shift-<time>.jsonl`, `report-<time>.json` | Closed shifts and their reports |
 | `site.json` | Site settings, crew list with each person's days in the heat, how hard the work is in each place, languages, how often alerts were right, token hashes, the address for alerts on locked phones |
 | `audit.jsonl` | Sign-ins, actions, refusals, downloads of readings and opened health records, with names |
+| `audit.jsonl.head` | How long that log should be, and its last hash, sealed with `HEAT_JOURNAL_KEY`. Delete it and a cut log reads as "nothing says" instead of intact |
 | `phone-certificates.json` | The certificates for phones and their private keys |
 
 - **Second copy:** the shifts, reports, `site.json` and the certificates, but not the audit log. When the other disk was away
@@ -98,11 +118,12 @@ exactly the rights of that role. That is how **Look at it as** works. A real sit
 | Phones and other computers | Always HTTPS (TLS 1.2 or later), with a certificate this computer makes itself (`lib/cert.js`). Its root is valid for ten years. The key of the root is thrown away at once. What remains can only sign for private addresses and this computer's own name. The certificate the phones see is renewed by itself, every year or when the address changes |
 | The page on a worker's phone | A prepared phone keeps the page itself (`sw.js`), so that it opens without signal. Besides that it remembers only what belongs to its owner: their name and code, what they agreed to, and readings that are not sent yet |
 | Encrypted files | Set `HEAT_JOURNAL_KEY` (16 or more characters) between shifts, or add `--new-shift`. Shifts closed before that stay unencrypted. Without the key the files cannot be read |
-| Audit log | Each entry is chained to the one before. Check it with `node scripts/verify-audit.js` |
-| Tokens | Hashed, tied to a role, and for phones to one worker |
+| Audit log | Each entry is chained to the one before, and `audit.jsonl.head` beside it holds how long the log should be, sealed with `HEAT_JOURNAL_KEY`, so lines cut from the end show as well. Check it with `node scripts/verify-audit.js` |
+| Tokens | Hashed, tied to a role, and for phones to one worker. Twenty wrong ones from one address within a minute and that address is refused before the token is looked at, so guessing costs a wait and this computer does no work for it. One that works clears the count. Refusals are logged once per address per 10 s |
 
-Limits: the audit log is not encrypted; its chain shows edits but not lines cut from the end, and without
-`HEAT_JOURNAL_KEY` someone with file access could rebuild it. There is no request-rate limit or single sign-on. The
+Limits: the audit log is not encrypted; a rewritten or deleted `.head` cannot be told from one that was never
+written, so a cut log then reads as "nothing says", not as intact; and without `HEAT_JOURNAL_KEY` someone with file
+access could rebuild the whole thing. Nothing limits how fast a token that works may be used, and there is no single sign-on. The
 certificate is not from a public authority, so a phone cannot tell this computer from an impostor on the same network
 the first time. That is why its fingerprint is shown in **Set up**. **It has not had a security review or penetration test.**
 
@@ -216,7 +237,10 @@ on it as that worker's phone from then on, so it has to show all of these:
 7. **No answer** makes someone Critical until they answer or somebody has reached them, whatever their heart rate says
    (`src/still.js`). A phone counts as not moving while its smoothed accelerometer stays within 0.5 m/s², about 3 degrees of
    tilt, of where it was. It asks after 5 minutes of that and waits 1 minute. A question from the control room waits 2
-   minutes on the phone, and the server raises the alarm by itself after 3.
+   minutes on the phone, and the server raises the alarm by itself after 3. The 5 minutes are a site setting (2-30, or
+   never) with no study behind them, so **Trends** counts how often the phones raised the alarm by themselves and how
+   many of those people were all right: a site with nothing but false ones is told to give people longer. A question
+   somebody answers in time is not counted and nothing is sent for it: only the alarm reaches the server.
 8. **A whole area** is in trouble when three people in one place are High or Critical at once, or two where at most four are
    on duty. Their own readings, reports and missing answers count. A hot place or a lost signal alone does not.
 9. **Work and rest** turn the NIOSH limit round: the most heat a body may make on average at that temperature, shared
@@ -293,6 +317,7 @@ too, because a South African Excel saves them that way.
 | `time` | Not read. The download has it, to match the minutes with another instrument |
 | `person`, `outcome` | Groups trials of one person; an outcome starting with `stopped` counts as trouble |
 | `zone`, `age`, `acclimatized`, `rest_hr`, `base_rmssd`, `hours_slept`, `slept_before`, `hours_awake`, `hr_unreliable`, `sex`, `body_kg`, `height_m`, `kit_kg`, `clothing`, `restricted` | Read from the worker's first row. `hours_awake` is at minute 0. With `kit_kg`, leave the gear out of `metabolic_w`, or it counts twice |
+| `vo2peak` | Aerobic fitness in ml/kg/min, for a study only. The model never sees it; validation reports by fitness band. `npm run datasets` fills it in from PROSPIE |
 
 `npm run datasets` downloads two studies. Then `npm run tune` refits the formula and reports on people left out, and
 `npm run validate:real` scores the current model. `node scripts/validate.js your-data.csv` does the same for your data.

@@ -467,12 +467,15 @@ test('how often it was right at this site adds up over the shifts, without names
   work('A', 10, EASY);
   site.shift.setSymptoms({ worker_id: 'A', on: true });
   answer(null);
-  assert.deepStrictEqual(await close(), { right: 0, wrong: 1, unwell: 1, warned: 0 });
+  assert.deepStrictEqual(await close(), { right: 0, wrong: 1, unwell: 1, warned: 0,
+    rightCritical: 0, wrongCritical: 1, rightHigh: 0, wrongHigh: 0 });
 
   clock.t += 3 * 86400000;
   assert.strictEqual(site.prune().length, 4);
   const { shifts, results } = site.shifts();
   assert.deepStrictEqual([shifts.length, results.right, results.wrong, results.unwell, results.warned], [0, first.right, 1, 2, 1]);
+  assert.strictEqual(results.wrongCritical + results.wrongHigh, results.wrong, 'every answer is counted under what was said');
+  assert.strictEqual(results.rightCritical + results.rightHigh, results.right);
 });
 
 test('a language is filled in phrase by phrase, and the phones get it', async t => {

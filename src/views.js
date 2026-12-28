@@ -3,11 +3,12 @@
   'use strict';
   const { CFG, WORK, saEnvironment, worstPlace, wbgtOf, workMinutesIn, kitLoad } = root.HeatModel;
   const { lamp } = root.HeatIcons;
+  const { t } = root.HeatWords;
 
-  const LEVEL = {
-    critical: { label: 'Critical', order: 0 }, high: { label: 'High', order: 1 }, nodata: { label: 'No data', order: 2 },
-    caution: { label: 'Caution', order: 3 }, normal: { label: 'No alert', order: 4 }, off: { label: 'Off duty', order: 5 },
-  };
+  // `label` is read fresh every time, so that choosing another language changes the screen at once.
+  const ORDER = { critical: 0, high: 1, nodata: 2, caution: 3, normal: 4, off: 5 };
+  const LEVEL = Object.fromEntries(Object.entries(ORDER).map(([level, order]) =>
+    [level, { order, get label() { return t(`s.${level}`); } }]));
   // Most urgent first. A strained body comes before a hot place at the same level.
   const urgency = f => LEVEL[f.level].order + (f.envOnly ? 0.5 : 0);
   const byUrgency = (a, b) => urgency(a.frame) - urgency(b.frame) || (b.frame.risk ?? 0) - (a.frame.risk ?? 0);
@@ -164,8 +165,8 @@
     keyedList(ul, list, p => p.id,
       p => el('li', {}, el('div', { class: 'who' }, el('span', { class: 'lvl' }), el('div', {}, el('strong', {}), el('span', { class: 'state' }))), el('p', { class: 'why' }), el('p', { class: 'note' }),
         el('div', { class: 'group' },
-          el('button', { type: 'button', class: 'primary', 'data-test': 'glance-answer', onclick: () => onAnswer(p.id) }, 'Answer'),
-          el('button', { type: 'button', 'data-test': 'glance-open', onclick: () => onOpen(p.id) }, 'Open'))),
+          el('button', { type: 'button', class: 'primary', 'data-test': 'glance-answer', onclick: () => onAnswer(p.id) }, t('s.answer')),
+          el('button', { type: 'button', 'data-test': 'glance-open', onclick: () => onOpen(p.id) }, t('s.open')))),
       (li, p) => {
         const find = name => li.querySelector(name);
         li.className = `lvl-${p.level}${p.late ? ' overdue' : ''}`;

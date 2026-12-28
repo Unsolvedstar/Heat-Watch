@@ -43,7 +43,7 @@ const GETS = ['history', 'mine', 'see', 'setup', 'shifts', 'trends', 'records', 
 const KNOWN = new Set(Object.values(ROLES).flat());
 
 // source: a Site, or a single Shift. auth: one shared token, or a list of users.
-function createHandler(source, auth, { audit = null, hsts = false, failDelayMs = 500 } = {}) {
+function createHandler(source, auth, { audit = null, hsts = false, failDelayMs = 500, wrongMax = 20 } = {}) {
   const site = source instanceof Site ? source : null;
   const shift = () => (site ? site.shift : source);
   const fixed = typeof auth === 'string' ? [{ name: null, role: 'admin', tokenHash: hashToken(auth) }] : auth;
@@ -60,6 +60,21 @@ function createHandler(source, auth, { audit = null, hsts = false, failDelayMs =
     if (worker) site.played = { id: worker, ms: Date.now() }; // the demo leaves this person's answers to them
     return { ...user, role: as, ...(worker ? { workers: [worker] } : {}) };
   };
+  // Wrong tokens from one address. After wrongMax of them within the minute the address is refused before
+  // the token is even looked at, so guessing costs a wait and this computer does no work for it. One token
+  // that works clears the count. A token is long and random, so an honest client never comes near the limit.
+  const WRONG_FOR_MS = 60000, ADDRESSES = 1000;
+  const wrong = new Map();
+  const shutOut = ip => { const seen = wrong.get(ip); return Boolean(seen && seen.n >= wrongMax && Date.now() < seen.until); };
+  const wrongToken = ip => {
+    const now = Date.now();
+    if (wrong.size >= ADDRESSES) {
+      for (const [at, seen] of wrong) if (now >= seen.until) wrong.delete(at);
+      if (wrong.size >= ADDRESSES) wrong.clear(); // made-up addresses must not fill the memory of this computer
+    }
+    const seen = wrong.get(ip);
+    wrong.set(ip, { n: seen && now < seen.until ? seen.n + 1 : 1, until: now + WRONG_FOR_MS });
+  };
   // Refusals are logged at most once per address per 10 s so a faulty sensor cannot flood the log.
   const lastDenied = new Map();
   const note = (req, user, action, detail) => audit?.add({
@@ -67,9 +82,10 @@ function createHandler(source, auth, { audit = null, hsts = false, failDelayMs =
     ip: req.socket.remoteAddress, action, detail,
   });
   const denied = (req, user, detail) => {
-    const ip = req.socket.remoteAddress;
-    if (Date.now() - (lastDenied.get(ip) || 0) < 10000) return;
-    lastDenied.set(ip, Date.now());
+    const ip = req.socket.remoteAddress, now = Date.now();
+    if (now - (lastDenied.get(ip) || 0) < 10000) return;
+    if (lastDenied.size >= ADDRESSES) for (const [at, when] of lastDenied) if (now - when >= 10000) lastDenied.delete(at);
+    lastDenied.set(ip, now);
     note(req, user, 'denied', detail);
   };
   const send = (res, status, body, type = 'application/json', ready = false) => {
@@ -221,12 +237,19 @@ function createHandler(source, auth, { audit = null, hsts = false, failDelayMs =
         return send(res, health.ok ? 200 : 503, health);
       }
       if (!url.pathname.startsWith('/api/')) return send(res, 404, { error: 'not found' });
+      const from = req.socket.remoteAddress;
+      if (wrongMax && shutOut(from)) {
+        await new Promise(resolve => setTimeout(resolve, failDelayMs));
+        return send(res, 429, { error: 'too many wrong tokens from this address; wait a minute' });
+      }
       const user = identify(req);
       if (!user) {
+        wrongToken(from);
         denied(req, null, url.pathname);
         await new Promise(resolve => setTimeout(resolve, failDelayMs));
         return send(res, 401, { error: 'missing, wrong or expired token' });
       }
+      wrong.delete(from);
       const action = url.pathname.slice('/api/'.length);
       if (KNOWN.has(action) && !ROLES[user.role].includes(action)) {
         denied(req, user, url.pathname);
@@ -296,9 +319,10 @@ Environment: HEAT_TOKEN sets the shared access token, 16+ characters (otherwise 
   const dir = option('data', demo ? path.join(os.tmpdir(), 'heat-watch-demo') : path.join(__dirname, 'data'));
   fs.mkdirSync(dir, { recursive: true });
   const release = ops.lock(dir);
-  let site = null;
+  let site = null, auditLog = null;
   process.on('exit', () => {
     if (site?.saving) site.flush();
+    if (auditLog?.pending) auditLog.writeHead(); // the head is written a second behind: stopping must not lose it
     release();
   });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(0));
@@ -348,7 +372,7 @@ Environment: HEAT_TOKEN sets the shared access token, 16+ characters (otherwise 
 
   const token = process.env.HEAT_TOKEN || crypto.randomBytes(18).toString('base64url');
   const auth = usersFile ? loadUsers(usersFile) : token;
-  const audit = new secure.Audit(path.join(dir, 'audit.jsonl'), secret);
+  const audit = auditLog = new secure.Audit(path.join(dir, 'audit.jsonl'), secret);
   const host = option('host', '127.0.0.1');
   const server = createServer(site, auth, { audit, tls });
   let port = Number(option('port', 8080));

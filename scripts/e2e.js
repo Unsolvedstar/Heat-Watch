@@ -1038,7 +1038,7 @@ async function shift({ page, serve, tmp }) {
     assert.deepStrictEqual([await again.text('#mode'), await again.count('#crew li')], ['CSV replay', 2]);
     await p.click('#report-shut');
     await p.says('#shift-list', /2 workers, \d+ alert/);
-    await p.says('#results', /Since .*: (1 of 1 judged alert was|2 of 2 judged alerts were) right\. That is too few to rely on yet/);
+    await p.says('#results', /Since .*: (1 of 1 judged alert was|2 of 2 judged alerts were) right\.( That is [^.]+\.)? That is too few to rely on yet/);
     await p.click('#shift-list [data-test="report-open"]');
     await p.says('#report', /Closed by Sup One/);
     await p.size(390, 840);
@@ -1235,8 +1235,8 @@ const FAKE_SENSORS = `(() => {
 })()`;
 
 // One shift minute a second, on the phone and on the server alike.
-async function phoneSetup({ page, serve }, name, workers, secondsPerMinute = 1) {
-  const s = await serve(['--speed', String(60 / secondsPerMinute)]);
+async function phoneSetup({ page, serve }, name, workers, secondsPerMinute = 1, extra = []) {
+  const s = await serve([...extra, '--speed', String(60 / secondsPerMinute)]);
   await s.api('site', { name: 'Shaft 3', emergency: 'Rescue 555', privacy: 'Ms Example', retain_days: 90, phones: true });
   await s.api('workers', workers.map(id => ({ worker_id: id, name: `Worker ${id}`, zone: 'Stope 1', age: 30, acclimatized: true })));
   const link = async (id, secure = false) => {
@@ -1799,7 +1799,7 @@ async function phoneLanguage(env) {
   await room.type('#language-name', 'Tshivenda');
   await room.click('#language-add');
   await room.shows('#words');
-  assert.match(await room.text('#words-title'), /The phones in Tshivenda/);
+  assert.match(await room.text('#words-title'), /Heat Watch in Tshivenda/);
   const box = key => `#words [data-key="${key}"]`;
   const stored = () => s.api('words?language=Tshivenda').then(r => r.words, () => ({}));
   await room.type(box('critical.title'), zz(WORDS['critical.title']));
@@ -1830,6 +1830,19 @@ async function phoneLanguage(env) {
   await room.hides('#words');
   await room.says('#languages', new RegExp(`Tshivenda ${english.length} of ${english.length} phrases`));
   await room.shot('list', { full: true });
+
+  // The control room itself, now that every phrase is filled in. Nobody is on duty yet, so the banner
+  // says so, and it must say it in Tshivenda once this screen is set to it.
+  await room.click('#nav-overview');
+  await room.says('#urgent-action', /^Nobody is on duty$/);
+  await room.shows('#screen-language'); // it appears on the next poll, like everything else Set up changes
+  await room.choose('#screen-language', 'Tshivenda');
+  await room.says('#urgent-action', /^ZZ Nobody is on duty/);
+  await room.says('#urgent-text', /^ZZ People appear/);
+  await room.shot('control-room', { full: true });
+  await room.choose('#screen-language', '');
+  await room.says('#urgent-action', /^Nobody is on duty$/);
+  await room.click('#nav-setup');
 
   await p.go(await link('A'));
   await p.shows('#step-agree');
@@ -1983,7 +1996,67 @@ async function phoneKept(env) {
 // ================= run them =================
 
 // The longest first, so that none is left to run alone at the end.
-const PARTS = { phoneStart, glance, phoneSignal, phoneSilent, phoneKept, phoneOther, phoneCheck, phoneAsked, crew, phoneLanguage, phoneUnheard, live, phoneMates, phoneNew, sides, setup, replay, safeguards, papers, shift, roles, prepare, push };
+// ================= the computer running Heat Watch dies in the middle of a shift =================
+
+// A power cut, a blue screen, or somebody closing the window. The installed copy is started again by its own task
+// within a minute, on the same folder and the same port, so that is what happens here. Three things have to hold:
+// the phone goes on judging the worker while nobody is listening, nothing the worker has done is lost, and neither
+// the phone nor the control room needs a person to touch it to come back.
+async function restart(env) {
+  const dir = path.join(env.tmp, 'restart-data');
+  const { s, p, link, worker } = await phoneSetup(env, 'restart', ['A', 'B'], 1, ['--data', dir]);
+  const { port } = new URL(s.base);
+  const room = await env.page('restart-room');
+  await room.go(s.url);
+  await room.shows(crewRow('A'));
+  await onTheMove(p, await link('A'));
+  await put(p, '__hr', 172);
+  const before = await until(async () => {
+    const w = await worker('A');
+    return w.frames.length > 2 && w;
+  }, 'the first readings to reach the computer');
+
+  // The computer stops. Underground a phone cannot tell a dead server from a lost signal, and must not care.
+  s.child.kill();
+  await room.says('#offline', /CONNECTION LOST\. Everything below is out of date\. Check on workers by radio/);
+  assert.match(await room.js('document.title'), /^CONNECTION LOST/);
+  await p.says('#watch-note', /No signal\. This phone is checking you by itself\. \d+ min will be sent later/, 9000);
+  await p.says('#lamp-title', /Stop and cool down|STOP/, 25000); // judged on the phone, with nobody to ask
+  await sleep(6000); // long enough for a real hole: at this speed the shift loses a minute a second
+  await until(() => p.js('JSON.parse(localStorage["heat-phone-queue"] ?? "[]").length > 4'),
+    'the phone to keep the minutes it could not send');
+  await p.shot('phone-alone');
+  await room.shot('control-room-lost', { full: true });
+
+  // The task starts it again: the same folder and the same port, so the address in the phone still works.
+  const again = await env.serve(['--data', dir, '--port', port, '--speed', '60']);
+  assert.strictEqual(again.base, s.base, 'it comes back at the same address');
+  const back = await until(async () => {
+    const w = (await again.api('state')).workers.find(x => x.id === 'A');
+    return w?.frames.length > before.frames.length && w;
+  }, 'the kept minutes to arrive by themselves', 30000);
+  await room.hides('#offline');
+  await p.says('#signal', /Connected/);
+  await until(() => p.js('JSON.parse(localStorage["heat-phone-queue"] ?? "[]").length === 0'), 'nothing left to send');
+
+  // Nothing is lost: the crew, the settings, and every minute the worker had already sent.
+  assert.deepStrictEqual((await again.api('state')).workers.map(w => w.id), ['A', 'B'], 'the crew list came back');
+  assert.match(await room.text('#site-label'), /Shaft 3/);
+  for (const id of ['A', 'B']) await room.shows(crewRow(id));
+  const { frames } = await until(async () => {
+    const h = await again.api('history?worker=A');
+    return h.frames.filter(f => f.late).length > 2 && h;
+  }, 'the hole in the history to be filled in', 30000);
+  const old = before.frames.slice(0, -1); // the last one may still have been in flight
+  assert.deepStrictEqual(old.map(f => [f.t, frames.find(n => n.t === f.t)?.level]), old.map(f => [f.t, f.level]),
+    'the minutes from before the crash are still there, and say what they said');
+  assert.ok(frames.filter(f => f.late && f.hr === 172).length > 2,
+    `the minutes kept on the phone were taken in: ${JSON.stringify(frames.map(f => [f.t, f.hr, f.late ?? false]))}`);
+  assert.strictEqual(back.duty, 'on', 'the worker is still on duty');
+  await room.shot('control-room-back', { full: true });
+}
+
+const PARTS = { phoneStart, glance, restart, phoneSignal, phoneSilent, phoneKept, phoneOther, phoneCheck, phoneAsked, crew, phoneLanguage, phoneUnheard, live, phoneMates, phoneNew, sides, setup, replay, safeguards, papers, shift, roles, prepare, push };
 const AT_ONCE = Math.max(3, Math.min(10, os.availableParallelism() >> 1)); // more would make a slow page look like a broken one
 
 async function main(argv) {
@@ -2008,7 +2081,8 @@ async function main(argv) {
       // Phones are kept on this computer's own address, so Windows does not ask about its firewall.
       serve: async (args = []) => {
         const dir = args.includes('--data') ? args[args.indexOf('--data') + 1] : path.join(tmp, `data${servers.length}`);
-        const child = spawn(process.execPath, [path.join(root, 'server.js'), '--port', '0', '--phone-port', '0', '--phone-host', '127.0.0.1', '--data', dir, ...args],
+        // The caller's own options come first: server.js reads the first --name it finds, so these win over the defaults.
+        const child = spawn(process.execPath, [path.join(root, 'server.js'), ...args, '--port', '0', '--phone-port', '0', '--phone-host', '127.0.0.1', '--data', dir],
           { env: { ...process.env, HEAT_TOKEN: TOKEN } });
         servers.push(child);
         let output = '';

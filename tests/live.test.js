@@ -77,6 +77,20 @@ test('alerts are raised once per worsening and acknowledged once', () => {
   assert.strictEqual(log.ack(log.items[0].id, 'Other', 7), false);
 });
 
+test('a lost signal that comes and goes does not put the same alert on the list twice', () => {
+  const log = new AlertLog();
+  const frame = (t, level) => ({ t, level, reasons: ['x'] });
+  assert.ok(log.update('A', frame(0, 'nodata')), 'the first lost signal alerts');
+  log.update('A', frame(1, 'normal'));
+  assert.strictEqual(log.update('A', frame(2, 'nodata')), null, 'the next one does not, while nobody has answered');
+  assert.strictEqual(log.items.length, 1);
+  assert.ok(log.update('A', frame(3, 'high')), 'a person in trouble is never held back by a lost signal');
+  assert.strictEqual(log.ack(log.items[1].id, 'Sup', 4, 'sensor'), true);
+  log.update('A', frame(5, 'normal'));
+  assert.ok(log.update('A', frame(6, 'nodata')), 'once somebody has answered, the next drop is news again');
+  assert.deepStrictEqual(log.items.map(a => a.level), ['nodata', 'high', 'nodata']);
+});
+
 test('the control room hears a person in danger first, then a lost server, then a silent worker', () => {
   const a = (level, late = false) => ({ level, late }), overdue = x => x.late;
   const loudness = (open, lost = false) => { const s = soundFor(open, overdue, lost); return s && [s.tones.length, s.every]; };

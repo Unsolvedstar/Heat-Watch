@@ -24,7 +24,7 @@ For whoever looks after the computer and the network. Using it is described in t
 
 If Windows says that it protected your computer, choose **More info**, then **Run anyway**. The files are not signed. To make
 sure that the zip file is the one you were meant to get, compare its number with the one its maker gives you:
-`certutil -hashfile "Heat Watch 3.0.0.zip" SHA256`
+`certutil -hashfile "Heat Watch 3.1.0.zip" SHA256`
 
 **If nothing may be installed**, double-click **Start Heat Watch** and leave its window open. Heat Watch then runs as long as
 that window does. An administrator still has to open port 8443 for the phones.

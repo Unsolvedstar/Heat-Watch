@@ -8,26 +8,15 @@
   const { icon, lamp, fill } = window.HeatIcons;
   const views = window.HeatViews, { LEVEL, byUrgency, fmt, span, el, badge, setLamp, keyedList, tile, chart } = views;
   const manage = window.HeatManage, trends = window.HeatTrends, records = window.HeatRecords, papers = window.HeatPapers;
+  const { t, use: useWords } = window.HeatWords;
   const $ = id => document.getElementById(id);
   const all = selector => [...document.querySelectorAll(selector)];
 
   const help = () => state.site?.emergency || 'the mine emergency / medical team';
-  const ADVICE = {
-    silent: () => ['Send someone to them now. What stopped them may be there still: check the air before anyone goes in.', `Call ${help()}.`,
-      'Keep trying the radio. When someone is with them, answer the alert.'],
-    found: () => ['Someone is with them: find out by radio how they are.', `Call ${help()} unless they are clearly well.`, 'Answer the alert when you know.'],
-    critical: () => [`Stop work now and call ${help()}.`,
-      'Move to a cool area and start active cooling. Do not leave the worker alone.',
-      'Confusion, collapse or hot skin means suspected heat stroke: cool immediately.'],
-    high: () => ['Withdraw from the heat for a cooling break now.',
-      'Supervisor checks symptoms face to face; offer fluids.', 'Do not return until reassessed.'],
-    nodata: () => ['Contact the worker now by radio or buddy.', 'Check the strap, the phone and the signal.'],
-    caution: () => ['Increase rest frequency and prompt hydration.', 'Check the ventilation and cooling there.'],
-    hotPlace: () => ['This place is abnormally hot: withdraw, or follow the site procedure for working here.',
-      'This worker\'s own readings do not show dangerous strain yet. Keep checking face to face.'],
-    normal: () => ['Continue the normal work-rest schedule. This is not a fitness-for-work clearance.'],
-    off: () => ['Nothing is being measured. They appear as on duty as soon as their strap sends a heart rate.'],
-  };
+  // Each line is a phrase the site can have in its own language; {who} becomes whoever answers an emergency.
+  const LINES = { silent: 3, found: 3, critical: 3, high: 3, nodata: 2, caution: 2, hotPlace: 2, normal: 1, off: 1 };
+  const advice = what => Array.from({ length: LINES[what] }, (x, i) => t(`s.do.${what}.${i + 1}`, { who: help() }));
+  const ADVICE = Object.fromEntries(Object.keys(LINES).map(what => [what, () => advice(what)]));
   const DRIVER = { core: 'Estimated core temperature', effort: 'How hard the heart is working', skin: 'Skin temperature' };
   const SA_BAND = {
     abnormal: 'abnormally hot (SA guideline)', hot: 'hot environment (SA guideline)',
@@ -459,7 +448,7 @@
     else if (bad.length) say('critical', `WHOLE AREA: ${bad.map(b => b.zone).join(', ')}`, bad.map(areaText).join(' '));
     else if (who.length) say(calm(who[0].frame) ? 'high' : who[0].frame.level, `${who.length} ${who.length === 1 ? 'person needs' : 'people need'} someone${real.length ? '' : ' (practice)'}`, 'The most urgent comes first.');
     else if (on.length) say('normal', 'No alarm', watched(on, on.filter(e => e.frame.level === 'caution').length));
-    else say('off', 'Nobody is on duty', 'People appear as soon as their strap sends a heart rate.');
+    else say('off', t('s.nobody'), t('s.appear'));
     views.glance($('glance-people'), need.map(({ worker: w, frame: f, alert }) => {
       const done = state.alerts.findLast(a => a.workerId === w.id && a.ackBy != null);
       return { id: w.id, name: nameOf(w), level: f.level, zone: w.zone, canAnswer: Boolean(alert) && canAct(),
@@ -501,8 +490,18 @@
     if (state.view !== 'alerts') return;
 
     const wanted = { open, done: state.alerts.filter(a => a.ackBy != null), all: state.alerts }[state.alertFilter];
+    // One answer covers that person's lesser lines, so their lines belong together, under the worst of them.
+    // Otherwise a person who went from a lost signal to Critical is read three times in three places.
+    const worstOpen = new Map();
+    for (const a of wanted) {
+      if (a.ackBy != null) continue;
+      worstOpen.set(a.workerId, Math.min(worstOpen.get(a.workerId) ?? Infinity, LEVEL[a.level].order));
+    }
+    const urgency = a => (a.ackBy == null ? worstOpen.get(a.workerId) : LEVEL[a.level].order);
     const sorted = [...wanted].sort((a, b) =>
-      (a.ackBy != null) - (b.ackBy != null) || LEVEL[a.level].order - LEVEL[b.level].order || b.minute - a.minute);
+      (a.ackBy != null) - (b.ackBy != null) || urgency(a) - urgency(b)
+      || (a.workerId < b.workerId ? -1 : a.workerId > b.workerId ? 1 : 0)
+      || LEVEL[a.level].order - LEVEL[b.level].order || b.minute - a.minute);
     const people = new Map(state.workers.map(w => [w.id, w]));
     keyedList($('alert-list'), sorted, a => a.id,
       a => el('li', {}, lamp(a.level),
@@ -547,11 +546,11 @@
     setLamp($('urgent-lamp'), level);
     $('urgent-action').textContent = worst
       ? `${worst.worker.practice ? 'PRACTICE: ' : ''}${worst.worker.id} ${LEVEL[worst.frame.level].label}, ${worst.worker.zone}${small ? '' : `: ${adviceFor(worst.frame)[0]}`}`
-      : urgent.length ? 'No one is High or Critical now, but alerts are still open.' : on.length ? 'No alarm' : 'Nobody is on duty';
+      : urgent.length ? t('s.openalerts') : on.length ? t('s.noalarm') : t('s.nobody');
     const lostSignals = open.length - urgent.length;
     $('urgent-text').textContent = (worst ? helpShort(worst.worker) : '') + (urgent.length
       ? `${urgent.length} High or Critical alert${urgent.length === 1 ? '' : 's'} not answered${late.length ? `, waiting up to ${Math.max(...late.map(waited))} min` : ''}`
-      : worst ? 'All alerts answered' : [on.length ? watched(on, on.filter(e => e.frame.level === 'caution').length) : 'People appear as soon as their strap sends a heart rate.',
+      : worst ? 'All alerts answered' : [on.length ? watched(on, on.filter(e => e.frame.level === 'caution').length) : t('s.appear'),
         lostSignals ? `${lostSignals} lost signal${lostSignals === 1 ? '' : 's'} not answered.` : ''].filter(Boolean).join(' '));
     if (small && urgent.length) $('urgent-text').textContent = `${urgent.length === 1 ? 'Not answered' : `${urgent.length} not answered`}${late.length ? `, waiting up to ${Math.max(...late.map(waited))} min` : ''}`;
     $('urgent-go').hidden = !open.length || (small && Boolean(worst));
@@ -616,7 +615,40 @@
     render();
   }
 
+  // ---- the language of this screen ----
+  // One language per computer, kept here, so a control room reads its own. What nobody has filled in
+  // stays English, phrase by phrase. Reasons put together from readings stay English in any case.
+  async function chooseScreen(name) {
+    try {
+      const words = name ? (await call(`words?language=${encodeURIComponent(name)}`)).words : null;
+      useWords(words);
+      store.set('localStorage', 'heat-screen-language', name);
+    } catch {
+      useWords(null); // the language has gone: English rather than a half-translated screen
+      store.del('localStorage', 'heat-screen-language');
+    }
+    renderScreenLanguages();
+    render();
+  }
+
+  function renderScreenLanguages() {
+    const names = state.site?.languages ?? [], box = $('screen-language');
+    const wanted = store.get('localStorage', 'heat-screen-language') ?? '';
+    box.hidden = !names.length;
+    if (!names.length) return;
+    const options = ['', ...names];
+    if (box.options.length !== options.length || options.some((n, i) => box.options[i].value !== n)) {
+      box.replaceChildren(...options.map(n => Object.assign(document.createElement('option'), { value: n, textContent: n || 'English' })));
+    }
+    box.value = names.includes(wanted) ? wanted : '';
+    if (box.value !== wanted) { // it was removed while this screen was open: back to English
+      store.del('localStorage', 'heat-screen-language');
+      useWords(null);
+    }
+  }
+
   function render() {
+    renderScreenLanguages();
     renderTimeline();
     const has = state.workers.length > 0;
     if (has && !current()) state.selected = [...entries()].sort(byUrgency)[0].worker.id;
@@ -922,6 +954,9 @@
     if (!watches()) show(home(), { push: false });
     if (!state.framed && store.get('localStorage', 'heat-sound') === 'on') setSound(true, false);
     renderSound();
+    $('screen-language').addEventListener('change', e => chooseScreen(e.target.value));
+    const spoken = store.get('localStorage', 'heat-screen-language');
+    if (spoken) chooseScreen(spoken);
     stayAwake();
     poll();
   }

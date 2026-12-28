@@ -18,9 +18,12 @@ false alarms that warnings are ignored?
   missed-event rate and false-alarm rate **underground are unknown**.
 - The risk formula was fitted to one of those studies. The alert cut-offs were chosen by the
   developer. The points for tiredness follow a guide for Canadian aviation and never change the level.
-- Phones ask "Are you all right?" after five minutes without movement. That was chosen on recordings
-  of volunteers sitting, standing and lying down, none longer than five and a half minutes and none near
-  machines.
+- Phones ask "Are you all right?" after five minutes without movement. The 0.5 m/s² that counts as not
+  moving was chosen on recordings of volunteers sitting, standing and lying down, none longer than five
+  and a half minutes and none near machines. **The five minutes themselves have nothing behind them.**
+  A site can now see how its own setting is working out: **Trends** counts every alarm a phone raised by
+  itself and how many of those people were all right, and says so when none of them has been real. That
+  is a record of false alarms, not of missed ones, so it can lower the number but never justify raising it.
 - It has never been tried with real straps and phones on a working crew.
 - A supervisor can say of each alert whether the person was really too hot, and **Shifts** adds this up. It is an opinion
   formed after the alert, and says little about people who overheated without one. It cannot replace this study.

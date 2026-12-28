@@ -21,8 +21,11 @@ function troubleMinute(w) {
 function runTrial(w, Model = Profiler) {
   const model = new Model(w.profile);
   const trouble = troubleMinute(w);
-  const out = { id: w.id, person: w.person ?? w.id, sex: w.profile.sex ?? null, age: w.profile.age ?? null, clothing: w.profile.clothing ?? null, bodyKg: w.profile.bodyKg ?? null, trouble, errors: [], hotErrors: [], hot: [], calm: [], frames: [],
+  const out = { id: w.id, person: w.person ?? w.id, sex: w.profile.sex ?? null, age: w.profile.age ?? null, clothing: w.profile.clothing ?? null, bodyKg: w.profile.bodyKg ?? null,
+    vo2peak: w.profile.vo2peak ?? null, bmi: w.profile.bodyKg && w.profile.heightM ? w.profile.bodyKg / w.profile.heightM ** 2 : null,
+    trouble, errors: [], hotErrors: [], hot: [], calm: [], frames: [], points: [],
     warnedAt: null, anyBodyAlert: false };
+  const ownKg = w.profile.bodyKg ?? CFG.bodyKg;
   let bodyAlert = false;
   for (const s of w.samples) {
     const f = model.push(s);
@@ -41,6 +44,11 @@ function runTrial(w, Model = Profiler) {
     if (f.ct != null) {
       out.errors.push(f.ct - measured);
       if (measured >= CFG.coreCritical) out.hotErrors.push(f.ct - measured);
+      // Kept so the report can say where the estimate reads low: how hard the heart is working for
+      // each watt the body makes per kg, which is what the filter has to go on.
+      const wkg = s.metabolicW == null ? null : s.metabolicW / ownKg;
+      out.points.push({ err: f.ct - measured, measured, kg: w.profile.bodyKg ?? null,
+        ratio: wkg != null && wkg >= 3 && f.effort != null ? f.effort / wkg : null });
     }
     if (measured >= CFG.coreCritical) out.hot.push(flags);
     else if (measured < CFG.coreCaution && !(trouble != null && trouble >= s.t && trouble - s.t <= WINDOW_MIN)) out.calm.push(flags);
@@ -90,11 +98,44 @@ function byGroup(trials) {
   const groups = { Women: t => t.sex === 'female', Men: t => t.sex === 'male',
     [`Under ${CFG.olderFrom}`]: t => t.age != null && t.age < CFG.olderFrom, [`${CFG.olderFrom} or older`]: t => t.age >= CFG.olderFrom,
     'Under 60 kg': t => t.bodyKg != null && t.bodyKg < 60, '60 to 75 kg': t => t.bodyKg >= 60 && t.bodyKg < 75, '75 kg or more': t => t.bodyKg >= 75,
+    'BMI under 25': t => t.bmi != null && t.bmi < 25, 'BMI 25 or more': t => t.bmi != null && t.bmi >= 25,
+    'Least fit third': t => t.vo2peak != null && t.vo2peak < 45, 'Middle third': t => t.vo2peak != null && t.vo2peak >= 45 && t.vo2peak < 55, 'Fittest third': t => t.vo2peak != null && t.vo2peak >= 55,
     'Cloth overalls': t => t.clothing === 'ordinary', 'Sealed suit': t => t.clothing === 'sealed' };
   return ['', 'The same for each group', ...Object.entries(groups).map(([name, belongs]) => {
     const r = summarise(trials.filter(belongs));
     return `  ${name}: ${r.people} people${r.people < 5 ? ', too few to say' : `, warned ${r.warned} of ${r.troubles}, false alarms ${pct(r.falseAlarms)}`}`;
   })].join('\n');
+}
+
+// Where does the estimate read low? The filter has only the heart rate to go on, so it understates
+// whoever's pulse stays low under load: a heavier person, or anyone working hard at a modest heart rate.
+// Worth knowing before deciding who most needs a real core sensor.
+function whereLow(trials) {
+  const pts = trials.flatMap(t => t.points || []);
+  if (!pts.length) return '';
+  const deg = x => (x == null ? '   n/a' : `${x >= 0 ? '+' : ''}${x.toFixed(2)} °C`);
+  const line = (name, set) => {
+    const hot = set.filter(p => p.measured >= CFG.coreCaution);
+    return `  ${name.padEnd(22)} ${String(set.length).padStart(5)} min  ${deg(mean(set.map(p => p.err)))}` +
+      `   while measured >= ${CFG.coreCaution} °C: ${deg(hot.length ? mean(hot.map(p => p.err)) : null)} over ${hot.length}`;
+  };
+  const bands = [
+    ['By body weight', [['Under 60 kg', p => p.kg != null && p.kg < 60], ['60 to 75 kg', p => p.kg != null && p.kg >= 60 && p.kg < 75], ['75 kg or more', p => p.kg != null && p.kg >= 75]]],
+    ['By heart rate for the work done (heart effort per W/kg)',
+      [['Under 0.06, low', p => p.ratio != null && p.ratio < 0.06], ['0.06 to 0.09', p => p.ratio != null && p.ratio >= 0.06 && p.ratio < 0.09],
+        ['0.09 or more', p => p.ratio != null && p.ratio >= 0.09]]],
+  ];
+  const out = ['', 'Where the estimate reads low (negative means it understates how hot the person is)'];
+  for (const [title, groups] of bands) {
+    const any = groups.some(([, pick]) => pts.some(pick));
+    if (!any) continue;
+    out.push(`  ${title}`);
+    for (const [name, pick] of groups) {
+      const set = pts.filter(pick);
+      if (set.length) out.push(line(`  ${name}`, set));
+    }
+  }
+  return out.length > 2 ? out.join('\n') : '';
 }
 
 function evaluate(workers) {
@@ -103,6 +144,7 @@ function evaluate(workers) {
   if (!result.minutes) throw new Error('No minutes with both an estimate and a measured core_temp_c.');
   result.ci = intervals(trials);
   result.groups = byGroup(trials);
+  result.whereLow = whereLow(trials);
   return result;
 }
 
@@ -130,6 +172,7 @@ function report(r) {
     '',
     'Counting "abnormally hot place" alerts as well',
     `  hot minutes flagged ${pct(r.hotFlaggedAny)}, false alarms ${pct(r.falseAlarmsAny)}`,
+    ...(r.whereLow ? [r.whereLow] : []),
     ...(r.groups ? [r.groups] : []),
     ...r.missed.slice(0, 20).map(e => `  no warning: ${e.id}, trouble at minute ${e.trouble}`),
     '',
@@ -137,7 +180,7 @@ function report(r) {
   ].join('\n');
 }
 
-module.exports = { evaluate, report, runTrial, summarise, intervals, byGroup, troubleMinute };
+module.exports = { evaluate, report, runTrial, summarise, intervals, byGroup, whereLow, troubleMinute };
 
 if (require.main === module) {
   try {

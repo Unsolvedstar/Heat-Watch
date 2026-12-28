@@ -93,6 +93,8 @@ test('a manager sees what the shifts add up to, and never who it was about', asy
   assert.deepStrictEqual([name, total.shifts, total.people, bars.length, before], ['Shaft 3', 2, 4, 2, null]);
   assert.ok(total.urgent >= 2 && total.answered + total.never === total.urgent && total.typical >= 2 && total.slowest >= total.typical, JSON.stringify(total));
   assert.deepStrictEqual([total.right, total.wrong, total.left, total.reached], [2, 0, 0, { critical: 1, high: 1 }]);
+  assert.deepStrictEqual([total.judged.critical.right + total.judged.high.right, total.judged.critical.wrong + total.judged.high.wrong],
+    [total.right, total.wrong], 'the answers are kept apart by what was said as well');
   assert.deepStrictEqual(places.map(p => [p.zone, p.shifts, p.wb, p.band]), [['Stope 1', 2, 33.5, 'abnormal'], ['Haulage', 2, null, null]], 'the worst place first');
   assert.strictEqual(places[1].urgent, 0);
   assert.ok(trends.findings.some(f => f.text.startsWith('Stope 1 ') && f.todo), 'and what to do about it');

@@ -92,7 +92,7 @@
     core_sensor_c: 'coreSensor', // wearable reading, used by the model
     core_temp_c: 'coreMeasured', // study reference, never shown to the model
   };
-  const PROFILE = { age: 'age', rest_hr: 'restHr', base_rmssd: 'baseRmssd', hours_slept: 'hoursSlept', slept_before: 'sleptBefore', hours_awake: 'awake', body_kg: 'bodyKg', height_m: 'heightM', kit_kg: 'kitKg' };
+  const PROFILE = { age: 'age', rest_hr: 'restHr', base_rmssd: 'baseRmssd', hours_slept: 'hoursSlept', slept_before: 'sleptBefore', hours_awake: 'awake', body_kg: 'bodyKg', height_m: 'heightM', kit_kg: 'kitKg', vo2peak: 'vo2peak' };
 
   // The rows of a CSV file. Excel separates cells with ; where the comma is the decimal sign, as in South Africa.
   function readTable(text) {
