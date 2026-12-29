@@ -229,9 +229,15 @@ on it as that worker's phone from then on, so it has to show all of these:
    temperature if there is one. The formula was fitted to laboratory data by `npm run tune`.
 3. **Rules** can only raise the level: high estimated or measured core temperature, strain, sustained heart rate, heat
    load over the limit, a hot place, and reported symptoms.
-4. A level rises at once and falls after five minutes of improvement. A lost heart rate never lowers it.
+4. A level rises at once and falls after five minutes of improvement. A lost heart rate never lowers it. An alert is
+   raised again for anybody still Critical 10 minutes, or still High 20 minutes, after the last answer about them: an
+   answer says what was done, not that it worked. A lost signal and a place that is only hot never repeat.
+   A temperature measured by hand counts for two hours; once it has run out the place stops warning anybody, so the
+   control room is told to measure it again.
 5. **Time in the heat** counts minutes at 25 °C WBGT or more for people who are not used to it. Past the day's advice they
    show at least Caution. Someone away for seven days starts again and is judged as not acclimatised (`lib/heat.js`).
+   A day in the heat is one spell of work, counted when that person signs off, not a shift and not a date: where crews
+   overlap a shift can stay open for days, and a date would cut a night shift in two. Two spells on one date are one day.
 6. **Workmates** are asked at Critical: on duty in the same place, with a phone heard from in the last minute, and
    not unwell, resting, High or Critical themselves.
 7. **No answer** makes someone Critical until they answer or somebody has reached them, whatever their heart rate says

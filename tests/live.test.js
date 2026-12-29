@@ -91,6 +91,33 @@ test('a lost signal that comes and goes does not put the same alert on the list 
   assert.deepStrictEqual(log.items.map(a => a.level), ['nodata', 'high', 'nodata']);
 });
 
+test('somebody still in danger long after the last answer is news again, but a lost signal is not', () => {
+  const log = new AlertLog();
+  const frame = (t, level, more = {}) => ({ t, level, reasons: ['x'], ...more });
+  assert.ok(log.update('A', frame(0, 'critical')));
+  assert.strictEqual(log.ack(log.items[0].id, 'Sup', 4, 'cooling'), true);
+  for (const t of [5, 10, 13]) assert.strictEqual(log.update('A', frame(t, 'critical')), null, `answered ${t - 4} min ago`);
+  const again = log.update('A', frame(14, 'critical'));
+  assert.ok(again, 'ten minutes answered and still Critical');
+  assert.match(again.reasons, /^Still Critical 10 min after the last answer; x$/);
+  assert.deepStrictEqual([again.rank, again.again, again.ackBy], [4, 10, null]);
+  // One at a time: the new alert is itself open, so nothing repeats until somebody answers it in turn.
+  for (const t of [24, 40]) assert.strictEqual(log.update('A', frame(t, 'critical')), null);
+  log.ack(again.id, 'Sup', 41, 'medical');
+  assert.ok(log.update('A', frame(51, 'critical')));
+
+  // High waits longer, and what nobody can measure never repeats: that would be a noise, not news.
+  const lost = new AlertLog();
+  assert.ok(lost.update('B', frame(0, 'high')));
+  lost.ack(lost.items[0].id, 'Sup', 1);
+  assert.strictEqual(lost.update('B', frame(15, 'high')), null, 'High allows longer than Critical');
+  assert.ok(lost.update('B', frame(21, 'high')));
+  lost.ack(lost.items.at(-1).id, 'Sup', 22);
+  for (const t of [40, 90]) assert.strictEqual(lost.update('B', frame(t, 'nodata')), null, 'a lost signal is not a worse person');
+  for (const t of [91, 200]) assert.strictEqual(lost.update('B', frame(t, 'high', { envOnly: true })), null, 'nor is a hot place');
+  assert.strictEqual(lost.items.length, 2);
+});
+
 test('the control room hears a person in danger first, then a lost server, then a silent worker', () => {
   const a = (level, late = false) => ({ level, late }), overdue = x => x.late;
   const loudness = (open, lost = false) => { const s = soundFor(open, overdue, lost); return s && [s.tones.length, s.every]; };
@@ -158,6 +185,33 @@ test('zone sensor readings reach workers in that zone', () => {
   clock.tick(1);
   shift.advance();
   assert.strictEqual(lastFrame(shift, 'A').saBand, 'abnormal');
+});
+
+test('a hot place whose reading has run out is said out loud, not quietly forgotten', () => {
+  const clock = fakeClock();
+  const shift = new Shift({ now: clock.now });
+  const calm = { worker_id: 'A', hr_bpm: 80 };
+  shift.addWorker({ worker_id: 'A', zone: 'Z', age: 30 });
+  shift.addEnv({ zone: 'Z', wb_c: 33.5, db_c: 38, manual: true, by: 'Sup' });
+  run(shift, clock, 60, calm);
+  assert.deepStrictEqual([lastFrame(shift, 'A').level, [...shift.problems.values()]], ['high', []], 'measured two hours ago: still warning');
+
+  run(shift, clock, 80, calm); // a hand-measured temperature counts for two hours, and then for nobody
+  assert.deepStrictEqual([lastFrame(shift, 'A').level, lastFrame(shift, 'A').envOnly], ['normal', false], 'the place no longer warns anybody by itself');
+  assert.match([...shift.problems.values()].join(' '),
+    /^Measure the temperature again in Z \(abnormally hot, 1\d\d min ago\)\. It was above the guideline there/);
+  assert.strictEqual(shift.health().ok, false, 'and the control room is not told that all is well');
+
+  shift.addEnv({ zone: 'Z', wb_c: 20, db_c: 24, manual: true, by: 'Sup' });
+  run(shift, clock, 2, calm);
+  assert.deepStrictEqual([...shift.problems.values()], [], 'measured again: nothing left to say');
+
+  shift.addEnv({ zone: 'Z', wb_c: 33.5, db_c: 38, manual: true, by: 'Sup' });
+  run(shift, clock, 125, calm);
+  shift.setDuty({ worker_id: 'A', on: false, by: 'Sup' });
+  clock.tick(1);
+  shift.advance();
+  assert.deepStrictEqual([...shift.problems.values()], [], 'nobody is there to be warned');
 });
 
 test('stale and malformed input is refused', () => {

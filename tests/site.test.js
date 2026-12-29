@@ -131,6 +131,27 @@ test('someone whose place is hot but who is well may sign themselves off; someon
   assert.strictEqual((await call(phone, 'duty', { worker_id: 'A', on: false })).status, 200);
 });
 
+test('signing off over the network ends a day in the heat; a break for a meal does not', async t => {
+  const { site, clock, work } = open();
+  site.addWorker({ worker_id: 'A', age: 30, zone: 'Z', acclimatized: false });
+  const call = await serve(t, site);
+  const duty = on => call(ADMIN, 'duty', { worker_id: 'A', on, by: 'Sup' });
+  const plan = () => site.shift.workers.get('A').plan;
+  site.shift.addEnv({ zone: 'Z', wb_c: 26, db_c: 33, manual: true }); // WBGT 28: heat that counts towards a day
+  work('A', 130, EASY);
+  assert.deepStrictEqual([plan().day, site.data.workers.A.heat.days], [1, 0]);
+  assert.strictEqual((await duty(false)).status, 200);
+  assert.strictEqual(site.data.workers.A.heat.days, 1, 'the day is counted when they sign off, not when the shift closes');
+
+  await duty(true); // straight back: the same spell of work, so still day 1 and still enough for today
+  assert.deepStrictEqual([plan().day, site.shift.workers.get('A').heat.hot], [1, 130]);
+  await duty(false);
+  clock.t += 16 * 3600 * 1000;
+  site.shift.advance();
+  await duty(true); // the next morning
+  assert.deepStrictEqual([plan(), site.shift.workers.get('A').heat.hot], [{ kind: 'new', day: 2, minutes: 192 }, 0]);
+});
+
 test('a new code cuts off the old phone, and removing a worker cuts off theirs', async t => {
   const { site } = open();
   site.addWorker({ worker_id: 'A', age: 30 });
@@ -607,6 +628,12 @@ test('the control room is told who may not be given the work where they are', ()
   assert.deepStrictEqual(fit('B').flags, []);
   site.addWorker({ worker_id: 'B', restricted: true });
   assert.deepStrictEqual(fit('B').flags, [{ stop: true, text: 'A doctor has limited their work in heat' }]);
+  // A height typed wrong can be taken back, and its warning goes with it.
+  const texts = id => fit(id).flags.map(f => f.text).join(' | ');
+  site.addWorker({ worker_id: 'A', height_m: 1.1 });
+  assert.match(texts('A'), /BMI 43: not fit for work in heat/);
+  site.addWorker({ worker_id: 'A', height_m: null });
+  assert.doesNotMatch(texts('A'), /BMI/);
   // Taking a weight back takes its warning back too.
   site.addWorker({ worker_id: 'A', body_kg: null });
   assert.deepStrictEqual(fit('A').flags, []);

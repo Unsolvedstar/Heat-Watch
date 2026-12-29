@@ -1480,6 +1480,55 @@ async function phoneSignal(env) {
   await p.js('location.reload()'); // on duty, so the browser would ask first
 }
 
+// Without signal the phone judges the body itself, but three things it cannot measure must not go quiet with the
+// signal, because none of them goes stale the way a heart rate does: a report of how somebody feels, how hot the
+// place is, and how much heat they have used up today. Each of these used to fall back to "No warning".
+async function phoneAlone(env) {
+  const { s, p, link, worker } = await phoneSetup(env, 'alone', ['A']);
+  await s.api('site', { shift_hours: 1 }); // so that 12 minutes is a day's worth of heat for someone new to it
+  await s.api('workers', { worker_id: 'A', name: 'Worker A', zone: 'Stope 1', age: 30, acclimatized: false });
+  const reading = (wb, db) => s.api('env', { zone: 'Stope 1', manual: true, wb_c: wb, db_c: db, by: 'Sup' });
+  // Still said after this long without a signal; the phone's own readings stay calm throughout.
+  const alone = async says => {
+    await p.offline(true);
+    await p.says('#signal', /NO SIGNAL/);
+    await sleep(9000); // nine shift minutes: long past anything the server said about the body
+    await p.says('#lamp-title', says, 4000);
+    await p.offline(false);
+    await p.says('#signal', /Connected/, 20000);
+  };
+
+  await reading(24.5, 29); // warm enough to count towards the day, not hot enough to warn by itself
+  await p.go(await link('A'));
+  await agree(p);
+  await startOnPhone(p);
+  await p.says('#lamp-title', /Enough heat for today/, 40000);
+  await alone(/Enough heat for today/); // the heat used up today is not forgotten with the signal
+
+  await reading(33.5, 38); // abnormally hot by the SA guideline: the place warns, not the person
+  await p.says('#lamp-title', /Too hot here/, 12000);
+  await alone(/Too hot here/); // a place does not cool down because a phone lost its signal
+
+  const lamp = () => p.text('#lamp-title');
+  await reading(20, 24); // out of the heat: the place and the day's worth of it are both over
+  await until(async () => !/Too hot here|Enough heat/.test(await lamp()), 'the place to read cool again', 20000);
+  await press(p, '#unwell');
+  await p.click('#sure-yes');
+  await until(async () => (await worker('A')).symptoms, 'the report to reach the control room');
+  await p.says('#lamp-title', /STOP/, 12000);
+  await alone(/STOP/); // a report of how somebody feels does not go stale
+  await p.shot('alone-unwell');
+
+  await s.api('symptoms', { worker_id: 'A', on: false, by: 'Sup' }); // a supervisor saw them and withdrew it
+  await until(async () => !/STOP/.test(await lamp()), 'the withdrawal to reach the phone', 12000);
+  await p.offline(true);
+  await p.says('#signal', /NO SIGNAL/);
+  await press(p, '#unwell');
+  await p.click('#sure-yes');
+  await p.says('#watch-note', /YOUR REPORT IS NOT SENT/);
+  await p.says('#lamp-title', /STOP/, 6000); // pressed with nobody to tell: the phone says it itself
+}
+
 async function phoneOther(env) {
   const { s, p, link, worker } = await phoneSetup(env, 'practice', ['A', 'B']);
   const plain = await env.page('phone-plain', PHONE);
@@ -2056,7 +2105,7 @@ async function restart(env) {
   await room.shot('control-room-back', { full: true });
 }
 
-const PARTS = { phoneStart, glance, restart, phoneSignal, phoneSilent, phoneKept, phoneOther, phoneCheck, phoneAsked, crew, phoneLanguage, phoneUnheard, live, phoneMates, phoneNew, sides, setup, replay, safeguards, papers, shift, roles, prepare, push };
+const PARTS = { phoneStart, glance, restart, phoneSignal, phoneAlone, phoneSilent, phoneKept, phoneOther, phoneCheck, phoneAsked, crew, phoneLanguage, phoneUnheard, live, phoneMates, phoneNew, sides, setup, replay, safeguards, papers, shift, roles, prepare, push };
 const AT_ONCE = Math.max(3, Math.min(10, os.availableParallelism() >> 1)); // more would make a slow page look like a broken one
 
 async function main(argv) {

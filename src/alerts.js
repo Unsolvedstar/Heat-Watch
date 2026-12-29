@@ -9,6 +9,11 @@
     sensor: 'Fixed the sensor', other: 'Something else',
   };
   const PATIENCE = { critical: 2, high: 5, nodata: 5 }; // minutes an alert may wait before it is overdue
+  // Still in danger this long after the last answer about them: the control room is told again. PATIENCE is how
+  // quickly somebody must answer; this is how long a case that was answered may stay bad before the alarm insists.
+  // Long enough that a supervisor who is running a cooling break is not nagged for doing the right thing.
+  const AGAIN_MIN = { critical: 10, high: 20 };
+  const LEVEL_NAME = { critical: 'Critical', high: 'High' };
   const aboutBody = alert => alert.rank >= RANK.high; // not a lost signal, nor only a hot place
   const RIGHT = { true: 'They were too hot.', false: 'They were not too hot.' };
   const rankOf = frame => (frame.envOnly ? HOT_PLACE : RANK[frame.level]);
@@ -35,7 +40,7 @@
       if (rank === 0) this.current.delete(workerId);
       // Recovered but still in the hot place: the next deterioration must alert again.
       if (rank === HOT_PLACE && before > rank) this.current.set(workerId, rank);
-      if (rank <= before) return null;
+      if (rank <= before) return this.stillBad(workerId, frame, rank);
       this.current.set(workerId, rank);
       // A signal that comes and goes would otherwise put the same line on the list again and again while the
       // first still waits for an answer. Nothing is known either time and the control room is already being
@@ -45,6 +50,27 @@
       // anything above those alerts again even while an answer is owed, and so does a worse episode of this.
       if (rank <= HOT_PLACE && rank <= this.openRank(workerId, Boolean(frame.practice))) return null;
       return this.add(workerId, frame.t, frame.level, frame.reasons, { rank, ...(frame.practice ? { practice: true } : {}) });
+    }
+
+    // Nothing got worse, but the person is still High or Critical and every alert about them has been answered.
+    // Without this the control room goes quiet while a worker stays at 39 °C: an answer is about what was done,
+    // not proof that it worked. Only a person in danger repeats, never a lost signal or a hot place, and only one
+    // at a time, because the new alert is itself open until somebody answers it in turn.
+    stillBad(workerId, frame, rank) {
+      if (rank < RANK.high) return null;
+      let answered = null;
+      for (const a of this.items) {
+        if (a.workerId !== workerId || Boolean(a.practice) !== Boolean(frame.practice)) continue;
+        if ((a.rank ?? RANK[a.level] ?? 0) < rank) continue;
+        if (a.ackBy == null) return null; // somebody still owes an answer about this
+        answered = answered == null ? a.ackMinute : Math.max(answered, a.ackMinute);
+      }
+      if (answered == null) return null; // never alerted about at this rank, so there is nothing to repeat
+      const since = frame.t - answered;
+      if (since < AGAIN_MIN[frame.level]) return null;
+      return this.add(workerId, frame.t, frame.level,
+        [`Still ${LEVEL_NAME[frame.level]} ${since} min after the last answer`, ...frame.reasons],
+        { rank, again: since, ...(frame.practice ? { practice: true } : {}) });
     }
 
     // Happened while the worker was out of contact (minutes from-to) and learned only now.
@@ -110,7 +136,7 @@
     ...items.map(a => [a.workerId, when(a.minute), a.level, a.reasons, a.ackBy,
       a.ackMinute == null ? null : when(a.ackMinute), ACTIONS[a.action], a.note, a.right == null ? null : a.right ? 'yes' : 'no'])]);
 
-  const api = { AlertLog, ACTIONS, RANK, RIGHT, PATIENCE, HOT_PLACE, rankOf, aboutBody, areas, areaText, soundFor, table, toCsv };
+  const api = { AlertLog, ACTIONS, RANK, RIGHT, PATIENCE, AGAIN_MIN, HOT_PLACE, rankOf, aboutBody, areas, areaText, soundFor, table, toCsv };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.HeatAlerts = api;
 })(this);

@@ -94,7 +94,7 @@
         tile({ label: 'Reached Critical', value: plural(reached('critical'), 'shift'), sub: `High at most: ${plural(reached('high'), 'shift')}` }),
         tile({ label: 'High or Critical', value: span(sum(r => r.high + r.critical)), sub: 'in all these shifts' }),
         tile({ label: 'Felt unwell', value: plural(sum(r => r.symptoms.length), 'time'), sub: `did not answer: ${plural(sum(r => r.silent?.length ?? 0), 'time')}` }),
-        tile({ label: 'In the heat', value: span(sum(r => r.heat?.hot ?? 0)), sub: 'where the temperature was measured' })),
+        tile({ label: 'In the heat', value: span(sum(r => r.heat?.total ?? r.heat?.hot ?? 0)), sub: 'where the temperature was measured' })),
       el('div', { class: 'card' }, el('h2', {}, 'Shifts'), rows.length ? null : el('p', { class: 'empty' }, 'No shift of this person is kept.'),
         el('div', { class: 'scroll' }, el('table', { class: 'stack', id: 'record-shifts' }))),
       el('div', { id: 'record-shift', class: 'record' }));

@@ -82,6 +82,41 @@ test('a new worker is told when it is enough for today, and gets more once the d
   assert.strictEqual(site.shift.phone('N').waterMin, 0);
 });
 
+test('a shift nobody closes still counts the days, because a spell of work is a day in the heat', async () => {
+  const { site, clock, add, plan } = open();
+  add('D', { acclimatized: false }); // new to the heat, and on days
+  add('K', { acclimatized: true });  // the night crew, who keep the shift open: nobody ever closes it
+  site.setDuty({ worker_id: 'K', on: true, by: 'Sup' });
+  const run = (who, minutes) => {
+    for (let m = 0; m < minutes; m++) {
+      if (m % 60 === 0) site.shift.addEnv({ zone: 'Z', ...HOT, manual: true });
+      for (const id of who) site.shift.addSample({ worker_id: id, hr_bpm: 80 });
+      clock.t += 60000;
+      site.tick();
+    }
+  };
+  const days = [];
+  for (let day = 0; day < 4; day++) {
+    site.setDuty({ worker_id: 'D', on: true, by: 'Sup' });
+    const advised = plan('D');
+    run(['D', 'K'], 130);
+    const { hot, over } = site.shift.workers.get('D').heat;
+    days.push([advised.day, advised.minutes, hot, over]);
+    site.setDuty({ worker_id: 'D', on: false, by: 'Sup' });
+    run(['K'], 24 * 60 - 130); // the rest of the day and the night: still the same shift
+  }
+  assert.deepStrictEqual(days, [[1, 96, 130, true], [2, 192, 130, false], [3, 288, 130, false], [4, 384, 130, false]],
+    'each spell of work is its own day, counted when they sign off');
+  assert.deepStrictEqual([site.data.history.length, site.shift.minute() >= 4 * 24 * 60], [0, true], 'and no shift was ever closed');
+  assert.deepStrictEqual(heat.plan(site.data.workers.D, 8), { kind: 'new', day: 5, minutes: null },
+    'four days in the heat: a full shift is all right now');
+
+  site.setDuty({ worker_id: 'K', on: false, by: 'Sup' });
+  const { id } = await site.endShift({ by: 'Sup' });
+  const row = (await site.report(id)).workers.find(w => w.id === 'D');
+  assert.deepStrictEqual([row.heat.hot, row.heat.total], [130, 520], 'the report still shows the whole shift');
+});
+
 test('whoever leaves the heat when told is not told again, unless they go back into it', () => {
   const { site, clock, add } = open();
   add('N', { acclimatized: false });

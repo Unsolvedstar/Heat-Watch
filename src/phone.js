@@ -411,13 +411,27 @@
 
   // ---- what the worker sees ----
 
+  // They pressed "I feel unwell": while it is waiting to be sent, and afterwards until a supervisor withdraws it
+  // and this phone hears that. A report of how somebody feels does not go stale the way a heart rate does.
+  const reported = () => Boolean(state.mine?.symptoms) || state.outbox.some(o => o.action === 'symptoms');
+
+  // Without a signal the server's last word about the body is minutes old and this phone measures that better
+  // itself. What it said about the place, and about the heat used up today, does not go stale with the heart
+  // rate: nobody has measured the place cooler, so it is kept until the signal is back.
+  function lastPlace() {
+    const m = state.mine;
+    if (m?.envOnly && RANK[m.level] >= RANK.caution) return m.level;
+    return m?.heat?.over ? 'caution' : 'off';
+  }
+
   // The worse of the server's verdict and the phone's own, so neither can hide the other's warning.
   function verdict() {
     if (!state.on) return { level: 'off' };
     const beating = Date.now() - state.hrMs < CFG.hrStaleMin * T.minuteMs;
     let own = state.frame?.level ?? 'starting';
     if (own === 'nodata' && beating) own = 'starting';
-    let theirs = online() ? state.mine.level : 'off';
+    if (reported()) own = 'critical';
+    let theirs = online() ? state.mine.level : lastPlace();
     if (theirs === 'nodata' && beating) theirs = 'starting';
     if (theirs === 'off') theirs = 'starting';
     const level = RANK[theirs] >= RANK[own] || (own === 'starting' && theirs !== 'starting') ? theirs : own;
@@ -682,7 +696,7 @@
     sure({ title: t('finish.title'), text: t('finish.text'), yes: t('finish'), no: t('finish.no') }, async () => {
       // The server refuses this too, but this phone may see the danger up to a minute earlier.
       const { level, place } = verdict();
-      const unwell = state.mine.symptoms || state.outbox.some(o => o.action === 'symptoms');
+      const unwell = reported();
       if (unwell || (RANK[level] >= RANK.high && !place)) {
         note(t(unwell ? 'finish.unwell' : 'finish.danger'));
         return draw();

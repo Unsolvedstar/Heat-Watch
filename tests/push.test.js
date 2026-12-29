@@ -69,21 +69,27 @@ test('a danger alert goes out at once, twice more while nobody answers, and then
   assert.ok(clock.t);
 });
 
-test('an answered alert is not repeated, and a lost signal, a hot place and practice are not sent', async t => {
+test('an answered alert is repeated only while the person is still in danger, and a lost signal, a hot place and practice are not sent', async t => {
   const s = await service(t);
   const { site, work } = open();
   await site.update({ push: s.address });
   await work({ A: DANGER });
-  site.shift.acknowledge({ id: site.shift.alerts.items[0].id, by: 'Sup', action: 'medical' });
+  const answer = () => site.shift.acknowledge({ id: site.shift.alerts.items.at(-1).id, by: 'Sup', action: 'medical' });
+  answer();
   await work({ A: DANGER }, 6);
-  assert.strictEqual(s.got.length, 1);
+  assert.strictEqual(s.got.length, 1, 'an answer stops the reminders');
+  await work({ A: DANGER }, 5);
+  assert.strictEqual(s.got.length, 2, 'but still Critical ten minutes after the answer is news again');
+  assert.match(site.shift.alerts.items.at(-1).reasons, /^Still Critical 10 min after the last answer/);
+  answer();
+  site.shift.setDuty({ worker_id: 'A', on: false, by: 'Sup' }); // out of the system's care: nothing more about them
   await work({ P: { ...DANGER, practice: true } }, 3);
   site.addWorker({ worker_id: 'H', zone: 'Hot', age: 30 });
   site.shift.addEnv({ zone: 'Hot', wb_c: 34, db_c: 36, manual: true });
   await work({ H: EASY, N: EASY }, 3);
   await work({ H: EASY }, 15);
   assert.deepStrictEqual(['N', 'H'].map(id => site.shift.alerts.items.find(a => a.workerId === id).rank), [1, 2]);
-  assert.strictEqual(s.got.length, 1);
+  assert.strictEqual(s.got.length, 2);
 });
 
 test('a network that fails in a hot place is no whole-area alarm; people who were in danger before it failed are', async () => {

@@ -605,6 +605,8 @@
 
   const at = m => report.startMs + (m * 60000) / report.speed;
   const timeIn = r => m => (r.speed === 1 ? clock(r.startMs + m * 60000) : `min ${m}`); // the demo's shift goes too fast for a clock
+  // The whole shift, however many spells of work it held; reports written before that was counted have only the last.
+  const heatMin = w => w.heat.total ?? w.heat.hot;
   // What a report says about each person: heading, text (at: minute of that shift -> time), and whether it is shown at first.
   const COLUMNS = [
     ['Worker', w => `${w.id}${w.name === w.id ? '' : ` ${w.name}`}${w.practice ? ' (practice, not real)' : ''}`, true],
@@ -614,7 +616,7 @@
     ['Time High or Critical', w => span(w.high + w.critical), true],
     ['Highest risk', w => (w.risk ? `${w.risk.v}%` : '–')],
     ['Highest core (est.)', w => (w.core ? `${w.core.v.toFixed(1)} °C` : '–'), true],
-    ['Time in the heat', w => (!w.heat ? '–' : [w.heat.hot || !w.heat.unknown ? span(w.heat.hot) : 'not measured',
+    ['Time in the heat', w => (!w.heat ? '–' : [heatMin(w) || !w.heat.unknown ? span(heatMin(w)) : 'not measured',
       w.plan ? ` (${{ new: 'new to it', back: 'back from leave', unknown: 'not known if used to it' }[w.plan.kind]}, day ${w.plan.day}${w.plan.minutes == null ? '' : `, ${span(w.plan.minutes)} advised`})` : ''].join('')), true],
     ['Symptoms', (w, at) => (w.symptoms.length ? w.symptoms.map(s => at(s.from)).join('; ') : '–'), true],
     ['Cooling breaks', (w, at) => (w.cooling.length ? w.cooling.map(c => `${at(c.from)}, ${c.to == null ? 'not ended' : span(c.to - c.from)}${c.against ? ` (sent back with ${c.against.join(', ')})` : ''}`).join('; ') : '–')],
