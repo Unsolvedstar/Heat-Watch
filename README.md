@@ -248,9 +248,17 @@ Details and limits: [docs/validation-results.md](docs/validation-results.md).
 
 ## Not for sale
 
-The risk formula was fitted to the PROSPIE data from Loughborough University, which is licensed for **non-commercial use
-only**. The core temperature method is covered by US patent 10,702,165. Get legal advice before relying on it in a real
-operation, even without selling it.
+Heat Watch is published under the [PolyForm Noncommercial License 1.0.0](LICENSE), which allows use for research,
+teaching and evaluation, and by universities, public research and public health bodies and government, but not
+commercial use.
+
+It is licensed that way because of what it depends on. The risk formula was fitted to the PROSPIE data from
+Loughborough University, which is licensed for **non-commercial use only**, and the core temperature method is
+covered by US patent 10,702,165. Nobody can grant more than they hold, so those conditions travel with it.
+**A mine running it for its own workers probably falls outside the licence**, even with nothing being sold; that is
+the question to settle, with Loughborough, before a real trial. [NOTICE.md](NOTICE.md) sets all of this out, and
+[CITATION.cff](CITATION.cff) says how to cite it. None of it is legal advice: get your own before relying on Heat
+Watch in a real operation.
 
 ## More
 

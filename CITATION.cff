@@ -1,0 +1,61 @@
+cff-version: 1.2.0
+title: "Heat Watch: worker fatigue and heat-stress risk profiler"
+message: >-
+  If you use Heat Watch, or its method, in work that is published, please cite it
+  as below, and cite the PROSPIE dataset and the Buller patent under references,
+  which it depends on. NOTICE.md explains what those two mean for how it may be
+  used.
+type: software
+authors:
+  - alias: Unsolvedstar
+    website: "https://github.com/Unsolvedstar"
+repository-code: "https://github.com/Unsolvedstar/Heat-Watch"
+version: 3.1.0
+date-released: "2026-12-30"
+license: PolyForm-Noncommercial-1.0.0
+abstract: >-
+  Heat Watch warns when someone working in heat may be about to overheat. It
+  estimates core temperature minute by minute from a heart-rate strap, scores the
+  risk of heat strain, applies the heat-load limits of NIOSH 2016-106 and the
+  South African DMRE thermal stress guideline (notice 1754 of 2022), and warns
+  both the worker's phone and a control-room dashboard. It also asks people who
+  stop moving whether they are all right. It was tested against two laboratory
+  studies and never on a shift, and is not a medical or safety device.
+keywords:
+  - occupational health
+  - heat stress
+  - thermal strain
+  - core temperature estimation
+  - mining
+  - wearables
+  - South Africa
+references:
+  - type: data
+    title: PROSPIE
+    authors:
+      - name: Loughborough University
+    doi: 10.17028/rd.lboro.26076577
+    license: CC-BY-NC-4.0
+    notes: >-
+      The risk formula in src/model.js was fitted to this dataset, whose licence
+      permits non-commercial use only. The dataset itself is not redistributed
+      here.
+  - type: patent
+    title: "US patent 10,702,165"
+    authors:
+      - family-names: Buller
+        given-names: Mark J.
+    number: US 10,702,165
+    notes: >-
+      The Kalman filter that estimates core temperature from heart rate follows
+      this patent. Practising the method may require a licence from the holder.
+  - type: data
+    title: "Notley, Meade and Kenny 2020"
+    authors:
+      - family-names: Notley
+      - family-names: Meade
+      - family-names: Kenny
+    url: "https://osf.io/c3r4x/"
+    notes: >-
+      The second validation dataset, publicly posted with no licence stated. Not
+      redistributed here; ask the authors first.

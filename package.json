@@ -3,6 +3,7 @@
   "version": "3.1.0",
   "private": true,
   "description": "Prototype worker fatigue and heat-stress risk profiler. Not a medical or safety device.",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "engines": { "node": ">=20.10" },
   "scripts": {
     "start": "node scripts/run.js",

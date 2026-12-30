@@ -30,7 +30,8 @@ const sleepNow = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0,
 
 // What belongs to the program. Never data, test data or anything else that may lie in the folder.
 const PROGRAM = ['server.js', 'package.json', 'index.html', 'styles.css', 'phone.html', 'phone.css', 'phone.webmanifest', 'sw.js', 'check.html', 'problem.html',
-  'icon.svg', 'icon.ico', 'icon-192.png', 'icon-512.png', 'README.md', 'lib', 'src', 'docs', 'examples',
+  // LICENSE and NOTICE.md travel with every copy: the licence says whoever gets one gets its terms as well.
+  'icon.svg', 'icon.ico', 'icon-192.png', 'icon-512.png', 'README.md', 'LICENSE', 'NOTICE.md', 'CITATION.cff', 'lib', 'src', 'docs', 'examples',
   'scripts/run.js', 'scripts/open.js', 'scripts/install.js', 'scripts/add-user.js', 'scripts/verify-audit.js'];
 const NOT = [path.join('src', 'bridge.js')]; // an old page's
 
