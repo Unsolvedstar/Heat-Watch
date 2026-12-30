@@ -1,6 +1,6 @@
 # Notices
 
-Required Notice: Copyright 2026 Unsolvedstar (https://github.com/Unsolvedstar/Heat-Watch)
+Required Notice: Copyright 2026 Tshedza Tshikovhi (https://github.com/Unsolvedstar/Heat-Watch)
 
 Heat Watch is published under the [PolyForm Noncommercial License 1.0.0](LICENSE). That licence, and not a
 permissive one, because two things it depends on are not free for commercial use, and nobody can grant more

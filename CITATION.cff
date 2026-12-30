@@ -7,7 +7,9 @@ message: >-
   used.
 type: software
 authors:
-  - alias: Unsolvedstar
+  - family-names: Tshikovhi
+    given-names: Tshedza
+    alias: Unsolvedstar
     website: "https://github.com/Unsolvedstar"
 repository-code: "https://github.com/Unsolvedstar/Heat-Watch"
 version: 3.1.0
