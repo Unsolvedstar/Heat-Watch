@@ -150,6 +150,20 @@ test('signing off over the network ends a day in the heat; a break for a meal do
   site.shift.advance();
   await duty(true); // the next morning
   assert.deepStrictEqual([plan(), site.shift.workers.get('A').heat.hot], [{ kind: 'new', day: 2, minutes: 192 }, 0]);
+
+  // Day two's work, and then their strap starts sending the morning after, before anybody in the control room has
+  // pressed anything: the shift brings them back on duty by itself, and that is a day in the heat as well.
+  site.shift.addEnv({ zone: 'Z', wb_c: 26, db_c: 33, manual: true });
+  work('A', 130, EASY);
+  await duty(false);
+  assert.strictEqual(site.data.workers.A.heat.days, 2, 'two days done');
+  clock.t += 16 * 3600 * 1000;
+  site.shift.advance();
+  site.shift.addSample({ worker_id: 'A', ...EASY });
+  clock.t += 60000;
+  site.tick();
+  assert.deepStrictEqual([site.shift.workers.get('A').duty, plan()], ['on', { kind: 'new', day: 3, minutes: 288 }],
+    'a strap on its own starts a spell of work too, so day three is advised, not day two over again');
 });
 
 test('a new code cuts off the old phone, and removing a worker cuts off theirs', async t => {

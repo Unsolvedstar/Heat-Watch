@@ -108,6 +108,8 @@ test('a shift nobody closes still counts the days, because a spell of work is a 
   assert.deepStrictEqual(days, [[1, 96, 130, true], [2, 192, 130, false], [3, 288, 130, false], [4, 384, 130, false]],
     'each spell of work is its own day, counted when they sign off');
   assert.deepStrictEqual([site.data.history.length, site.shift.minute() >= 4 * 24 * 60], [0, true], 'and no shift was ever closed');
+  assert.match([...site.shift.problems.values()].join(' | '), /^Sign off K \(9\d h\) if they have finished\./,
+    'the one nobody signed off is said out loud: only a person can end somebody else\'s day in the heat');
   assert.deepStrictEqual(heat.plan(site.data.workers.D, 8), { kind: 'new', day: 5, minutes: null },
     'four days in the heat: a full shift is all right now');
 

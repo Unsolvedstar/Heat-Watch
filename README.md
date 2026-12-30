@@ -201,6 +201,7 @@ names. Then open `index.html` in the folder of the program, choose **About** and
 | **NOBODY IS BEING MONITORED** in the black window | It could not start again. The reason is above that line | Go back to your site's usual checks |
 | **No workmate nearby can be asked** | Nobody else in that place has a phone in touch and is well enough to help | Send someone |
 | **Measure the temperature again in ...** | The last reading there was above the guideline and is more than two hours old, so nobody is being warned about the place | Measure it again with **Enter reading** |
+| **Sign off ... if they have finished** | They have been on duty longer than any shift. Until somebody signs them off, their day in the heat never ends and they stay on "Enough heat for today" | Check they are safe, then **Sign off** under **Crew** |
 | **Their phone cannot tell when they stop moving** | It has no movement sensor, or the worker has not allowed it | Ask them now and then if they are all right |
 | **Alerts are NOT reaching the phones of supervisors** | No internet, or the message service is down. The alarm on the dashboard still works | Stay at the dashboard. Check the internet connection |
 | **The second copy is not being written** | The other disk is missing or full | Connect it again |
